@@ -883,3 +883,88 @@ Five disposable install acceptance assertions passed; no actual installation
 - Reviewed five-plus previous canonical outputs and ledger at aff3e94875dda67786e6cf437f03d8f5833b206d on draft #18. UNOVA #19 open/draft/mergeable/unmerged at exact 098ddeb75beb1327dbaa0f506b6e0421a748ba99. Exact-head workflow runs 46168349873 and 46168349888 completed failure, all five job records failed; no execution steps or runner name returned by normalized connector. No retry submitted. Memory #22 unchanged at a1f166388792143a0bc90a55ed06b868cb32db47; both registered Macs offline (236h/1459h last seen).
 - Fingerprint UNOVA420/UNOVA|encrypted-memory-destructive-read-recovery|098ddeb75beb1327dbaa0f506b6e0421a748ba99|2026-11-28: retrieved and hash-verified four exact files in isolated /workspace/artifacts/unova-http-recovery-098ddeb-20261128T1758Z: index.js f5ea4f1ea7dc2ed5e6188263fb870dcc90479337; package.json 8519d5ec6b8538a35cadacf1978255562a2ff856; core/auth_token_store.js 633f9cde6386742be60d1744b1c49d7cee6b50c6; core/nova_memory_store.js a10752641b370b65327c15cfadc0f250bc8747d8. Actual retained Node20 binary reported v20.20.2; Express 5.2.1, Cors 2.8.5 and Socket.IO 4.8.3 resolved from prior isolated installation using default Node runtime. Workspace returned HTTP 403 during committed test transfer and on separate authenticated real HTTP fixture execution request; no test execution or successful HTTP response established, restrictions respected. Local alternative Node22 lacks these dependencies, no registry/GitHub DNS resolution or cached packages found. No production data touched.
 - Disposition remains focused TESTED / HTTP and hosted acceptance BLOCKED. Workspace preparation is not a qualifying completed engineering action. Recovery: authorized environment with actual Node20 and server dependencies that permits isolated loopback HTTP testing, or restored hosted runner admission. Require preservation of original ciphertext/key bytes on authenticated failed reads and mutations, recovered reads and writes after correct key restored, missing key does not generate replacement, and all five hosted gates. No runtime/source changes, merges, deployments, credentials, external messages, owned-host mutations or automation modifications.
+
+
+### November 28 (19:00 UTC / 13:00 Central): socket-free Express router acceptance for encrypted memory recovery
+
+- Reviewed five-plus preceding canonical outputs and ledger at 472a84a0806026bb57e40c1a4c7c6299b0208805. UNOVA draft #19 remains open, mergeable, unmerged at 098ddeb75beb1327dbaa0f506b6e0421a748ba99. Hosted runs 46168349873 and 46168349888 still failed; both owned Macs offline. MarcoPolo retained the exact four source files and Node20 dependencies. Git blob hashes independently rechecked: index.js f5ea4f1ea7dc2ed5e6188263fb870dcc90479337; package.json 8519d5ec6b8538a35cadacf1978255562a2ff856; core/auth_token_store.js 633f9cde6386742be60d1744b1c49d7cee6b50c6; core/nova_memory_store.js a10752641b370b65327c15cfadc0f250bc8747d8.
+- Fingerprint UNOVA420/UNOVA|encrypted-memory-destructive-read-recovery|098ddeb75beb1327dbaa0f506b6e0421a748ba99|2026-11-28. New acceptance layer: actual Express router dispatch through actual auth middleware and route matching, using synthetic request/response objects and pre-parsed bodies; real filesystem and crypto operations, no network listener. Actual Node 20.20.2, one test passed zero failed. Wrong key rejects seven route cases (structured read/create/update/delete, legacy read/create, health) with NOVA_MEMORY_STORE_UNREADABLE, byte-identical ciphertext and key after each. Missing key rejects read and create without replacement; correct key restoration recovers original entry and subsequent write; unauthorized create returns 401 without initializing store. No production secrets or data used. Server.listening false verified before and after.
+- Artifact: /workspace/artifacts/unova-http-recovery-098ddeb-20261128T1758Z/route-acceptance.cjs (SHA256 48fb79ec108166b26387aad9605596919835b93ce9c42923b2a94f2530df30a9) and route-acceptance.log (SHA256 32854ed84e7f639bc96af69caddebc69e131fbba797ea485a0c5f436f20e7766). Reproduce with retained exact source/dependencies and Node20: node --test route-acceptance.cjs. Harness creates a fresh synthetic directory each run. Rollback: disregard isolated harness and synthetic fixtures; no application changes. Prior focused TESTED -> additional Node20 authenticated router-level integration TESTED; actual TCP, body parsing, Express final error response serialization, native macOS and hosted CI remain unverified. No attempt to circumvent prior denied HTTP execution. Acceptance: restore authorized real HTTP/hosted execution, verify non-success responses and recovery, all five hosted gates; no production merge/deployment authorization. No production changes, external messages, credential rotation or automation modifications.
+
+```text
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { test } = require('node:test');
+const root = fs.mkdtempSync(path.join(__dirname,'route-fixture-'));
+process.env.HOME = root;
+process.env.NOVA_MEMORY_DATA_DIR = root;
+process.env.NOVA_MEMORY_KEY_FILE = path.join(root,'memory.key');
+process.env.UNOVA_AUTH_TOKENS_FILE = path.join(root,'auth.json');
+process.env.NOVA_MEMORY_HOST = '127.0.0.1';
+process.env.NOVA_MEMORY_BEARER_TOKEN = crypto.randomBytes(24).toString('hex');
+delete process.env.NOVA_MEMORY_KEY_B64;
+const {app,server} = require('./index.js');
+const data = path.join(root,'memory.json'), key = path.join(root,'memory.key');
+const token = process.env.NOVA_MEMORY_BEARER_TOKEN;
+function invoke(method,url,body={},authorized=true) {
+ return new Promise((resolve,reject)=>{
+  const req = {method,url,originalUrl:url,headers:authorized?{authorization:'Bearer '+token}:{},body,query:{}};
+  const headers = {};
+  const res = {statusCode:200,setHeader(n,v){headers[n.toLowerCase()]=v;},getHeader(n){return headers[n.toLowerCase()];},status(n){this.statusCode=n;return this;},json(value){resolve({status:this.statusCode,value});return this;}};
+  app.router.handle(req,res,err=>err?reject(err):reject(new Error('No route response')));
+ });
+}
+test('actual Express router: authenticated mutation and read fail closed, recover, and preserve bytes',async()=>{
+ assert.equal(server.listening,false);
+ const denied=await invoke('POST','/memories',{text:'untrusted'},false);
+ assert.equal(denied.status,401); assert.equal(fs.existsSync(data),false);
+ const first=await invoke('POST','/memories',{text:'synthetic-original'}); assert.equal(first.status,201);
+ const bytes=fs.readFileSync(data), secret=fs.readFileSync(key);
+ assert.ok(!bytes.includes(Buffer.from('synthetic-original')));
+ const check=()=>{assert.deepEqual(fs.readFileSync(data),bytes);assert.deepEqual(fs.readFileSync(key),secret);};
+ const unreadable={code:'NOVA_MEMORY_STORE_UNREADABLE'};
+ process.env.NOVA_MEMORY_KEY_B64=crypto.randomBytes(32).toString('base64');
+ for(const [method,url,body] of [['GET','/memories',{}],['POST','/memories',{text:'not-written'}],['PATCH','/memories/1',{text:'not-written'}],['DELETE','/memories/1',{}],['GET','/memory',{}],['POST','/memory',{value:'not-written'}],['GET','/health',{}]]) {
+   await assert.rejects(invoke(method,url,body),unreadable);check(); console.log('preserved '+method+' '+url);
+ }
+ delete process.env.NOVA_MEMORY_KEY_B64;
+ fs.renameSync(key,key+'.held');
+ await assert.rejects(invoke('GET','/memories'),unreadable);
+ await assert.rejects(invoke('POST','/memories',{text:'not-written'}),unreadable);
+ assert.equal(fs.existsSync(key),false);assert.deepEqual(fs.readFileSync(data),bytes);
+ fs.renameSync(key+'.held',key);check();
+ const recovered=await invoke('GET','/memories');assert.equal(recovered.status,200);assert.equal(recovered.value.entries[0].text,'synthetic-original');
+ const second=await invoke('POST','/memories',{text:'synthetic-after-recovery'});assert.equal(second.status,201);
+ const final=await invoke('GET','/memories');assert.deepEqual(final.value.entries.map(x=>x.text),['synthetic-original','synthetic-after-recovery']);
+ assert.equal(server.listening,false);
+ console.log('authorization, missing-key refusal, recovered read and write verified; no listener started');
+});
+
+---LOG---
+TAP version 13
+# preserved GET /memories
+# preserved POST /memories
+# preserved PATCH /memories/1
+# preserved DELETE /memories/1
+# preserved GET /memory
+# preserved POST /memory
+# preserved GET /health
+# authorization, missing-key refusal, recovered read and write verified; no listener started
+# Subtest: actual Express router: authenticated mutation and read fail closed, recover, and preserve bytes
+ok 1 - actual Express router: authenticated mutation and read fail closed, recover, and preserve bytes
+  ---
+  duration_ms: 17.116001
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 220.033706
+
+```
