@@ -976,3 +976,152 @@ ok 1 - actual Express router: authenticated mutation and read fail closed, recov
 - Fingerprint UNOVA420/UNOVA|encrypted-memory-private-temp-write|2026-11-28. Exact predecessor source and test Git blobs a10752641b370b65327c15cfadc0f250bc8747d8 / 7318c2297e2aa488c50b4a1d4ea3f31472693f12 verified locally before edit. Under umask 022 actual key and data temporary files had mode 0644 immediately after write and before chmod, measured via filesystem stat at real write boundary; predecessor also failed injected exclusive-create collision and rename-failure cleanup checks. Exposure of real production keys not established; exploitability depends on directory access and platform. Baseline 5 passed / 3 failed, exit 1. No actual secrets used.
 - Single two-file atomic artifact ac4e7815c3df732adb1afe2525f29429c7a00bd7 on existing draft #19: core/nova_memory_store.js 41feb6f69ee0850ce852601018fbb7b64a1c8239 and tests/test_memory_store_recovery.cjs 0b73f53f709de18e1b237ab85cd9a6461bca7a99. Random 128-bit temp suffix; exclusive open wx mode 0600, fchmod before writing via descriptor, close before rename, cleanup owned temp when rename/write fails. Existing recovery tests unchanged; three added regressions. Actual Node22.16.0 Linux test command node --test tests/test_memory_store_recovery.cjs: 8/8 passed, zero skips, exit 0; node --check passed; actual temporary modes 0600/0600; injected collision leaves sentinel/original data/key unchanged, injected rename failure preserves original data/key and removes temporary file. Local baseline.log SHA256 112844f46149d6baa47a2bd17e1ffa93bc815ee0b36eae830045c01c868f40a4; patched.log 18357dfa6a47bce3a724d22af2ec85ed49347fe2f88b4f2ddba37ea141bfc004. Tests use synthetic fixtures and instrumented failure injection; not an adversarial multi-user or full crash-durability proof. Exact committed blob readback, one-commit two-file compare, nonforce expected-head update and draft head readback verified; no workflows yet listed for new head at readback.
 - Disposition DISCOVERED -> REPRODUCED -> PATCHED -> focused TESTED. Prior read-preservation regression remains green. Acceptance: Node20 and native macOS tests on new exact head, actual HTTP transport recovery, all five hosted CI gates and authorized owned-host validation. Rollback: leave draft unmerged or revert isolated commit on review branch; avoid reverting to insecure temporary creation in production. No production modifications, credential rotation, external messages or automation changes.
+
+
+### November 28 (20:59–21:02 UTC): interrupted-write recovery acceptance
+
+- Reviewed five-plus canonical outputs and exact ledger at 7ed9da18b8de9c5bab01ac6fb576143ab36edca7. UNOVA draft #19 open/mergeable/unmerged at ac4e7815c3df732adb1afe2525f29429c7a00bd7; fresh hosted runs 46184067252 and 46184067250 completed failure (five failed jobs, normalized records do not expose runner/steps); both registered Macs offline. MarcoPolo read-only workspace listing succeeded; exact-head Node20 regression/router transfer-and-execution request returned HTTP 403, respected without retry. Local alternative only Node22.16.0, no Express/CORS/Socket.IO or registry DNS. No hosted or transport acceptance claimed.
+- Fingerprint UNOVA420/UNOVA|encrypted-memory-private-temp-write|ac4e7815c3df732adb1afe2525f29429c7a00bd7|interrupted-write|2026-11-28. Prior tests covered creation permissions, collision and rename failure, not interruption after bytes were actually written. Exact Git blob 41feb6f69ee0850ce852601018fbb7b64a1c8239 recovered and verified via git hash-object in disposable Linux. New standalone fault-injection acceptance actually writes a partial prefix through fs.writeSync then injects ENOSPC; also injects fchmod EPERM before write. Four tests passed zero failed/skipped under Node22.16.0. Existing encrypted data/key preserved byte-for-byte and retry works; partial first key leaves no published key/data; first data write failure retains valid key for retry; permission failure calls no sensitive write. In all cases temporary files removed and failed descriptor closed (EBADF). Real synthetic crypto/filesystem, injected errors, not real disk exhaustion or power-loss durability.
+- Artifact: standalone harness and actual execution log embedded below. Tested script SHA256 e30c038cba15379bd0de6bdfe155e47243ac1bfacbf163805d66f405480316dc, log SHA256 405b1330224f49f9dd3a8a0f5df96459d1190381a5581d46ec062a1085c9cf94. Reproduce with exact candidate core/nova_memory_store.js in core/ beside harness: node --test interrupted-write-acceptance.cjs. Prior focused TESTED -> additional interrupted-write failure recovery TESTED; no source change. Acceptance remaining: authorized Node20 and actual HTTP transport at exact head, native macOS and all five hosted gates, owned-host operational verification before production approval. Rollback: disregard test-only artifact; no application modifications, no production merges/deployments, credentials, external messages, owned-host mutations or automation changes.
+
+```javascript
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test } = require('node:test');
+const { loadStoreFromDisk, saveStoreToDisk } = require('./core/nova_memory_store');
+
+const sample = (text) => ({ lastId: 1, entries: [{ id: 1, text }] });
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unova-interrupted-write-'));
+  const old = process.env.NOVA_MEMORY_KEY_B64;
+  delete process.env.NOVA_MEMORY_KEY_B64;
+  t.after(() => {
+    if (old === undefined) delete process.env.NOVA_MEMORY_KEY_B64;
+    else process.env.NOVA_MEMORY_KEY_B64 = old;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const file = path.join(dir, 'memory.json');
+  const keyFile = path.join(dir, 'memory.key');
+  return {
+    dir, file, keyFile,
+    save: (text) => saveStoreToDisk(file, sample(text), { keyFile }),
+    read: () => loadStoreFromDisk(file, { keyFile }),
+    noTemps: () => assert.equal(fs.readdirSync(dir).filter(n => n.endsWith('.tmp')).length, 0),
+  };
+}
+function interruptWrite(t, at) {
+  const original = fs.writeFileSync;
+  let count = 0, failedFd;
+  const mock = t.mock.method(fs, 'writeFileSync', function (fd, content, ...args) {
+    if (typeof fd === 'number' && ++count === at) {
+      failedFd = fd;
+      const bytes = Buffer.from(content);
+      const prefix = bytes.subarray(0, Math.max(1, Math.floor(bytes.length / 2)));
+      assert.equal(fs.writeSync(fd, prefix), prefix.length);
+      assert.equal(fs.fstatSync(fd).size, prefix.length);
+      assert.equal(fs.fstatSync(fd).mode & 0o777, 0o600);
+      throw Object.assign(new Error('injected partial write'), { code: 'ENOSPC' });
+    }
+    return original.call(fs, fd, content, ...args);
+  });
+  return () => {
+    mock.mock.restore();
+    assert.notEqual(failedFd, undefined);
+    assert.throws(() => fs.fstatSync(failedFd), { code: 'EBADF' });
+  };
+}
+test('partial encrypted-data write leaves previous ciphertext and key intact', (t) => {
+  const f = fixture(t);
+  f.save('original');
+  const before = fs.readFileSync(f.file), key = fs.readFileSync(f.keyFile);
+  const verify = interruptWrite(t, 1);
+  assert.throws(() => f.save('replacement'), { code: 'ENOSPC' });
+  verify(); f.noTemps();
+  assert.deepEqual(fs.readFileSync(f.file), before);
+  assert.deepEqual(fs.readFileSync(f.keyFile), key);
+  assert.equal(f.read().entries[0].text, 'original');
+  f.save('replacement');
+  assert.equal(f.read().entries[0].text, 'replacement');
+});
+test('partial initial key write leaves no key, memory, or temporary residue', (t) => {
+  const f = fixture(t);
+  const verify = interruptWrite(t, 1);
+  assert.throws(() => f.save('first'), { code: 'ENOSPC' });
+  verify(); f.noTemps();
+  assert.equal(fs.existsSync(f.keyFile), false);
+  assert.equal(fs.existsSync(f.file), false);
+  f.save('first');
+  assert.equal(f.read().entries[0].text, 'first');
+});
+test('partial first data write retains the valid key for retry', (t) => {
+  const f = fixture(t);
+  const verify = interruptWrite(t, 2);
+  assert.throws(() => f.save('first'), { code: 'ENOSPC' });
+  verify(); f.noTemps();
+  assert.equal(fs.existsSync(f.file), false);
+  const key = fs.readFileSync(f.keyFile);
+  assert.equal(Buffer.from(key.toString().trim(), 'base64').length, 32);
+  f.save('first');
+  assert.deepEqual(fs.readFileSync(f.keyFile), key);
+  assert.equal(f.read().entries[0].text, 'first');
+});
+test('permission-setting failure closes descriptor and prevents any sensitive write', (t) => {
+  const f = fixture(t);
+  f.save('original');
+  const before = fs.readFileSync(f.file), key = fs.readFileSync(f.keyFile);
+  let fd;
+  const chmod = t.mock.method(fs, 'fchmodSync', (n) => {
+    fd = n;
+    throw Object.assign(new Error('injected permission failure'), { code: 'EPERM' });
+  });
+  const write = t.mock.method(fs, 'writeFileSync');
+  assert.throws(() => f.save('replacement'), { code: 'EPERM' });
+  assert.equal(write.mock.callCount(), 0);
+  chmod.mock.restore(); write.mock.restore();
+  assert.notEqual(fd, undefined);
+  assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+  f.noTemps();
+  assert.deepEqual(fs.readFileSync(f.file), before);
+  assert.deepEqual(fs.readFileSync(f.keyFile), key);
+  assert.equal(f.read().entries[0].text, 'original');
+});
+```
+
+```text
+TAP version 13
+# Subtest: partial encrypted-data write leaves previous ciphertext and key intact
+ok 1 - partial encrypted-data write leaves previous ciphertext and key intact
+  ---
+  duration_ms: 9.580325
+  type: 'test'
+  ...
+# Subtest: partial initial key write leaves no key, memory, or temporary residue
+ok 2 - partial initial key write leaves no key, memory, or temporary residue
+  ---
+  duration_ms: 2.136468
+  type: 'test'
+  ...
+# Subtest: partial first data write retains the valid key for retry
+ok 3 - partial first data write retains the valid key for retry
+  ---
+  duration_ms: 1.83235
+  type: 'test'
+  ...
+# Subtest: permission-setting failure closes descriptor and prevents any sensitive write
+ok 4 - permission-setting failure closes descriptor and prevents any sensitive write
+  ---
+  duration_ms: 2.000558
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 107.698536
+```
