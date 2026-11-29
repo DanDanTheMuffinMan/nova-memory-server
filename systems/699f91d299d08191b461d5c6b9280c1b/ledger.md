@@ -1177,3 +1177,140 @@ ok 4 - permission-setting failure closes descriptor and prevents any sensitive w
 - Atomic review-branch commit 41abf90b016708a63c2f06d93f579de9e662d133: distinguish missing registry from existing unreadable data, reject malformed token records and JSON, propagate coded UNOVA_AUTH_TOKEN_STORE_UNREADABLE error before migration/creation. Valid initialization and legacy import still work. New four-case regression added to standard npm test command (21 total cases). Three files, expected-head nonforce ref update succeeded; independent PR and exact committed blob readback verified: core/auth_token_store.js a49e8312821a3f5b77bf9b3450ce9d44ac3cbceb; tests/auth-store-guard.cjs 29ac913b818a63e35479ec4dfe2496847ade4521; package.json 072a312c589b17d195d887e65c4f02f1498b26f8. Predecessor local blob 633f9cde6386742be60d1744b1c49d7cee6b50c6 matched GitHub.
 - Actual Linux Node22.16.0: predecessor 1/4 passed, 3 failed; repaired 4/4 passed, zero failures/skips, exit 0, syntax passed. Node24.11.1 repaired 4/4 passed, zero failures/skips, exit 0. Covered invalid JSON, seven structurally invalid JSON variants, injected EACCES read failure, exact registry byte preservation, valid token recovery, wrong token rejection, new registry and legacy migration. Receipts /mnt/data/unova-auth-store-guard/predecessor.log SHA256 8ee56cd910a6593351857708294905c9c052957cc470b4aa6d2a67071f5e8b65; patched.log 34c7865ffa1693da0007eaabaea60de9a57fcc0d2cc1f14b6bf777275f7cef3c; node24.log f536fd963c64d77999563fb6abbdb19259755f396a301d2c63db44ed49d37dc4. Synthetic registry/home only.
 - Disposition DISCOVERED -> REPRODUCED -> PATCHED -> focused TESTED. Existing 17 memory tests not rerun at new head; full 21-case gate, Node20, native macOS, hosted CI, actual HTTP error/recovery remain outstanding. This fix does not address deliberate registry removal/all tokens revoked, Socket.IO admission, concurrent registry replacement, or production rollout. Acceptance: exact-head npm test and actual HTTP auth failure with synthetic registry, verify configured static bearer behavior and legacy compatibility, all five hosted jobs and owned-host verification. Rollback leave draft unmerged or revert isolated commit on review branch; predecessor can fail open on unreadable registry. No production merges/deployments, credential changes, external messages, owned-host mutations or automation changes.
+
+
+### November 29, 2026 (04:01 UTC; November 28 CST): required Node 20 consolidated security acceptance
+
+- Reviewed five preceding canonical outputs and ledger at 1d2d8db16df8773e4c56f269b7b3ad4b4143ca2f (381515 characters). UNOVA PR #19 exact head 41abf90b016708a63c2f06d93f579de9e662d133, open/draft/mergeable/unmerged. Exact-head workflows 46218236289 and 46218236320 failed, five jobs failed with null steps; both registered Macs offline. No rerun of failed hosted jobs.
+- Fingerprint UNOVA420/UNOVA|consolidated-security-node20-acceptance|41abf90b016708a63c2f06d93f579de9e662d133|2026-11-29. Prior Node20 and full 21-test gate pending. Recovered authorized workspace execution: corrected POSIX directory creation and identified the actual retained node-linux-x64 executable rather than nonexistent node/bin/node. Reconstructed eight exact source/manifest blobs fetched from GitHub; each matched git hash-object before execution. Ran exact package.json test command using Node v20.20.2 with isolated HOME; all 21 passed, zero failed/skipped, exit 0. No application source changes.
+- Artifact /workspace/artifacts/unova-exact-head-41abf90-20261129T0401Z/node20.log and hashes.txt, reproduction: cd /workspace/artifacts/unova-exact-head-41abf90-20261129T0401Z; HOME="$PWD/fixture-home" /workspace/artifacts/unova-node20-8b72893-20261128T1555Z/toolchain/node_modules/node-linux-x64/bin/node --test tests/test_memory_store_recovery.cjs tests/key-publication.cjs tests/interrupted-write-acceptance.cjs tests/save-guard.cjs tests/auth-store-guard.cjs. Disposition focused TESTED -> consolidated TESTED on required Node20. Previous 17 memory and 4 auth regressions pass together. Actual HTTP authentication/error recovery, native macOS, hosted CI and owned-host verification remain unverified. Next acceptance: actual HTTP transport against synthetic fixtures and exact application source, then hosted and owned-host checks. Rollback disregard isolated acceptance package; no source changes to revert. No production merge/deploy, credentials, messages, owned-host mutation or automation changes.
+
+```text
+v20.20.2
+TAP version 13
+# Subtest: corrupt existing registry cannot report authentication disabled or admit fallback tokens
+ok 1 - corrupt existing registry cannot report authentication disabled or admit fallback tokens
+  ---
+  duration_ms: 61.485375
+  ...
+# Subtest: valid JSON with invalid token registry structure fails closed and is preserved
+ok 2 - valid JSON with invalid token registry structure fails closed and is preserved
+  ---
+  duration_ms: 16.064823
+  ...
+# Subtest: read failures other than missing registry cannot disable authentication
+ok 3 - read failures other than missing registry cannot disable authentication
+  ---
+  duration_ms: 1.079069
+  ...
+# Subtest: missing registry initializes and legacy migration still works
+ok 4 - missing registry initializes and legacy migration still works
+  ---
+  duration_ms: 4.290616
+  ...
+# Subtest: partial encrypted-data write leaves previous ciphertext and key intact
+ok 5 - partial encrypted-data write leaves previous ciphertext and key intact
+  ---
+  duration_ms: 78.679184
+  ...
+# Subtest: partial initial key write leaves no key, memory, or temporary residue
+ok 6 - partial initial key write leaves no key, memory, or temporary residue
+  ---
+  duration_ms: 2.27368
+  ...
+# Subtest: partial first data write retains the valid key for retry
+ok 7 - partial first data write retains the valid key for retry
+  ---
+  duration_ms: 2.446845
+  ...
+# Subtest: permission-setting failure closes descriptor and prevents any sensitive write
+ok 8 - permission-setting failure closes descriptor and prevents any sensitive write
+  ---
+  duration_ms: 2.505434
+  ...
+# Subtest: concurrent first writers sharing a key preserve the winning key and both stores
+ok 9 - concurrent first writers sharing a key preserve the winning key and both stores
+  ---
+  duration_ms: 143.618653
+  ...
+# Subtest: a late empty-store initializer cannot erase a concurrent writer
+ok 10 - a late empty-store initializer cannot erase a concurrent writer
+  ---
+  duration_ms: 126.145149
+  ...
+# Subtest: save after key disappears refuses replacement and preserves original ciphertext
+ok 11 - save after key disappears refuses replacement and preserves original ciphertext
+  ---
+  duration_ms: 66.763472
+  ...
+# Subtest: save after key override changes refuses re-encryption and preserves original ciphertext
+ok 12 - save after key override changes refuses re-encryption and preserves original ciphertext
+  ---
+  duration_ms: 7.306103
+  ...
+# Subtest: save refuses to overwrite malformed existing bytes
+ok 13 - save refuses to overwrite malformed existing bytes
+  ---
+  duration_ms: 3.911166
+  ...
+# temporary write modes: 600, 600
+# Subtest: wrong encryption key preserves encrypted bytes and allows recovery
+ok 14 - wrong encryption key preserves encrypted bytes and allows recovery
+  ---
+  duration_ms: 21.683058
+  ...
+# Subtest: missing encryption key does not generate a replacement or overwrite data
+ok 15 - missing encryption key does not generate a replacement or overwrite data
+  ---
+  duration_ms: 1.938035
+  ...
+# Subtest: malformed JSON and invalid store shape are preserved byte-for-byte
+ok 16 - malformed JSON and invalid store shape are preserved byte-for-byte
+  ---
+  duration_ms: 3.535143
+  ...
+# Subtest: invalid authenticated ciphertext never causes the rest of the store to be discarded
+ok 17 - invalid authenticated ciphertext never causes the rest of the store to be discarded
+  ---
+  duration_ms: 7.91125
+  ...
+# Subtest: new store initialization and legacy plaintext migration remain usable
+ok 18 - new store initialization and legacy plaintext migration remain usable
+  ---
+  duration_ms: 3.277327
+  ...
+# Subtest: key and data temporary files are private immediately when bytes are written
+ok 19 - key and data temporary files are private immediately when bytes are written
+  ---
+  duration_ms: 57.699376
+  ...
+# Subtest: exclusive temporary creation refuses collisions without modifying existing files
+ok 20 - exclusive temporary creation refuses collisions without modifying existing files
+  ---
+  duration_ms: 1.749599
+  ...
+# Subtest: failed atomic rename preserves existing memory and cleans up owned temporary file
+ok 21 - failed atomic rename preserves existing memory and cleans up owned temporary file
+  ---
+  duration_ms: 1.732659
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 605.826309
+072a312c589b17d195d887e65c4f02f1498b26f8 package.json
+a49e8312821a3f5b77bf9b3450ce9d44ac3cbceb core/auth_token_store.js
+4e13544fa5396424b300441ce10cddf0d0720d3f core/nova_memory_store.js
+29ac913b818a63e35479ec4dfe2496847ade4521 tests/auth-store-guard.cjs
+767d41d3a92286dd656660937c33a2e8cc035307 tests/interrupted-write-acceptance.cjs
+3cace48d03aafeae1d16c40e93cb50fd9966f84f tests/key-publication.cjs
+9e21df250e15e78430a355e47f4e694ac7c2d6bb tests/save-guard.cjs
+0b73f53f709de18e1b237ab85cd9a6461bca7a99 tests/test_memory_store_recovery.cjs
+6e977d05a51b1b86758965c008fbed8d41952e192ddd01f38164a5c514522d71  node20.log
+332f1127a82f17dff6982a54878bfb7d1c2a20efafc413d31ad5f1b926bd73b5  hashes.txt
+```
