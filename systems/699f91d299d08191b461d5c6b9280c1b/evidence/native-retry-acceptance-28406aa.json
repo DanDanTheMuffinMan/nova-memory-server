@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "task_id": "699f91d299d08191b461d5c6b9280c1b",
+  "observed_date": "2026-12-02",
+  "latest_log_timestamp": "2026-12-02T20:03:49.4615000Z",
+  "fingerprint": "UNOVA420/UNOVA|ci|native-acceptance-auth-path-coverage",
+  "repository": "UNOVA420/UNOVA",
+  "pr": 19,
+  "candidate": "28406aad79204290907196d31e00033ffa175e52",
+  "base": "12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+  "tested_merge": "16cc2044aa7e043d9687d406ca316a995d184f74",
+  "pr_state": {
+    "open": true,
+    "draft": true,
+    "mergeable": true,
+    "merged": false
+  },
+  "runs": [
+    {
+      "id": 46949379289,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 143706158989,
+          "tests": [
+            52,
+            1,
+            2
+          ],
+          "passed": 55,
+          "failed": 0,
+          "skipped": 0,
+          "log_characters": 77547
+        }
+      ]
+    },
+    {
+      "id": 46949378323,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 143737572512,
+          "name": "canvas-native-owner",
+          "log_characters": 43165,
+          "tests": [
+            15,
+            63,
+            5,
+            10
+          ],
+          "passed": 93,
+          "conclusion": "success",
+          "launchagent_step": "success",
+          "flask_listener_step": "success"
+        },
+        {
+          "id": 143737572993,
+          "name": "codex-native-apple-silicon",
+          "log_characters": 90417,
+          "conclusion": "success",
+          "rust_host": "aarch64-apple-darwin",
+          "build": "cargo +1.90.0 build --locked --package codex-cli --bin codex",
+          "binary": "Mach-O 64-bit executable arm64",
+          "version": "codex-cli 0.0.0",
+          "package_checks": 5
+        },
+        {
+          "id": 143737574923,
+          "name": "codex-pinned-checkout",
+          "log_characters": 90017,
+          "conclusion": "success"
+        },
+        {
+          "id": 143737639898,
+          "name": "offline-compatibility",
+          "log_characters": 58526,
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "artifact": {
+    "id": 15647436460,
+    "bytes": 36473338,
+    "zip_sha256": "a8df53f81fc9f8a3055ab108fe0c28bf89d342af942777fe7f24c6ea10ca68a4",
+    "binary_sha256": "dca0d26149d0d898c371f268b0b54de72aa54d532b64b17551d4a8dcbdde1aa7",
+    "expires": "2026-12-16T20:00:35Z",
+    "digest_metadata_matches_upload_log": true,
+    "consumer_download_verified": false
+  },
+  "validation": {
+    "raw_logs_retrieved": 5,
+    "exact_merge_identity_in_all_logs": true,
+    "owned_macs_online": 0,
+    "owned_macs_registered": 2,
+    "owned_registry_verified": false,
+    "owned_runtime_verified": false,
+    "live_inference_verified": false
+  },
+  "warning": "GitHub runner logs report Node 20 action deprecation and forced Node 24; successful in this run. Initial cancellation cause remains unknown.",
+  "disposition": {
+    "prior": "retry accepted / native acceptance pending",
+    "current": "TESTED (exact-head hosted); native trigger coverage verified",
+    "overall": "TESTED; not STAGING-READY"
+  },
+  "next": "Independently download and verify exact-head artifact bytes, internal checksums and build provenance; then owned-host registry preflight and isolated native smoke, without bypassing Gatekeeper.",
+  "rollback": "Leave draft unmerged; revert receipt on isolated review branch if needed. No application or host changes."
+}
