@@ -141,6 +141,15 @@ function createBridgeIntegrations({
       return { enabled: false };
     }
   
+    // Notion multi-select accepts at most 100 options; comma-containing names
+    // are not representable. Refuse invalid tags before sending any page write.
+    if (config.tagsProperty && tags != null &&
+        (!Array.isArray(tags) || tags.length > 100 ||
+         Array.from(tags).some(tag => typeof tag !== 'string' ||
+           tag.trim().length === 0 || tag.includes(',')))) {
+      return { enabled: true, success: false, error: 'Notion tags cannot be represented within multi-select limits; no delivery attempted' };
+    }
+
     let properties, children;
     try {
       properties = buildNotionProperties({ title, tags, userId, entryType, config });

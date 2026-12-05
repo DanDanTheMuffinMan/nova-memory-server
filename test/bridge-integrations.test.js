@@ -352,3 +352,50 @@ test('Notion byte budget includes UTF-8, JSON escapes and all properties before 
     });
   }
 });
+
+test('Notion multi-select rejects invalid tags before sending any page request', async () => {
+  const cases = [
+    { tags: undefined, allowed: true },
+    { tags: null, allowed: true },
+    { tags: [], allowed: true },
+    { tags: ['operations', 'équipe'], allowed: true },
+    { tags: Array.from({ length: 100 }, (_, i) => 'tag-' + i), allowed: true },
+    { tags: Array.from({ length: 101 }, (_, i) => 'tag-' + i), allowed: false },
+    { tags: ['one,two'], allowed: false },
+    { tags: ['  '], allowed: false },
+    { tags: [42], allowed: false },
+    { tags: [null], allowed: false },
+    { tags: 'operations', allowed: false }
+  ];
+  for (const { tags, allowed } of cases) {
+    let calls = 0;
+    const bridge = createBridgeIntegrations({
+      env: { NOTION_TOKEN: 'synthetic', NOTION_DATABASE_ID: 'synthetic', NOTION_TAGS_PROPERTY: 'Tags' },
+      post: async (url, body) => {
+        calls++;
+        const options = body.properties.Tags?.multi_select;
+        assert.deepEqual(options, tags?.length ? tags.map(name => ({ name })) : undefined);
+        return { data: { id: 'synthetic-page' } };
+      }
+    });
+    const result = await bridge.createNotionEntry({ ...record, tags });
+    assert.equal(result.success, allowed);
+    assert.equal(calls, allowed ? 1 : 0);
+    if (!allowed) assert.deepEqual(result, {
+      enabled: true, success: false,
+      error: 'Notion tags cannot be represented within multi-select limits; no delivery attempted'
+    });
+  }
+  // Preserve the existing behavior when the integration has no tags property.
+  let calls = 0;
+  const bridge = createBridgeIntegrations({
+    env: { NOTION_TOKEN: 'synthetic', NOTION_DATABASE_ID: 'synthetic' },
+    post: async (url, body) => {
+      calls++;
+      assert.equal(Object.hasOwn(body.properties, 'Tags'), false);
+      return { data: { id: 'synthetic-page' } };
+    }
+  });
+  assert.equal((await bridge.createNotionEntry({ ...record, tags: ['one,two'] })).success, true);
+  assert.equal(calls, 1);
+});
