@@ -141,6 +141,42 @@ test('authenticated journal bridge uses its Notion database and replays one deli
     assert.deepEqual(all.slice(1).map(call => [call.legacy, call.databaseId, call.hasFixtureCredential]),
       ['offline-memory', 'offline-journal', 'offline-memory', 'offline-journal', 'offline-memory', 'offline-journal']
         .map(databaseId => [true, databaseId, true]));
+    // Validate all four legacy routes with synthetic long data and no network.
+    const longTitle = 'legacy-success' + 'x'.repeat(1985) + '😀' + 'tail';
+    const longBody = 'x'.repeat(1999) + '😀' + 'tail';
+    const longMemory = { userId: 'long-test', topic: longTitle, value: longBody };
+    const longJournal = { userId: 'long-test', title: longTitle, content: longBody };
+    for (const [route, payload] of [['/notion/memory', longMemory], ['/notion/journal', longJournal],
+      ['/memory', longMemory], ['/journal', longJournal]]) {
+      const direct = route.startsWith('/notion/');
+      const result = await legacyPost(route, { ...payload, syncToNotion: true });
+      assert.equal(result.status, 200);
+      assert.equal(direct ? result.body.pageId : result.body.notion.pageId, 'legacy-offline-page');
+    }
+    const longCalls = (await readFile(receipt, 'utf8')).trim().split('\n').map(JSON.parse).slice(7);
+    assert.equal(longCalls.length, 4);
+    for (const call of longCalls) {
+      const props = call.body.properties;
+      const fields = [props.Name.title, (props.Value || props.Content).rich_text];
+      for (const [i, arr] of fields.entries()) {
+        assert.equal(arr.map(x => x.text.content).join(''), i ? longBody : longTitle);
+        assert.ok(arr.every(x => x.text.content.length <= 2000 &&
+          !/[\uD800-\uDBFF]$/.test(x.text.content) && !/^[\uDC00-\uDFFF]/.test(x.text.content)));
+      }
+    }
+    for (const [route, payload, field] of [['/notion/memory', longMemory, 'value'],
+      ['/notion/journal', longJournal, 'content'], ['/memory', longMemory, 'value'],
+      ['/journal', longJournal, 'content']]) {
+      for (const [value, error] of [['x'.repeat(200001),
+        'Notion text cannot be represented within rich-text limits; no delivery attempted'],
+        ['漢'.repeat(180000), 'Notion request exceeds payload byte limit; no delivery attempted']]) {
+        const result = await legacyPost(route, { ...payload, [field]: value, syncToNotion: true });
+        if (route.startsWith('/notion/')) assert.deepEqual(result, { status: 400, body: { error } });
+        else assert.deepEqual(result, { status: 200, body: { success: true, notion: { synced: false, error } } });
+      }
+    }
+    assert.equal((await readFile(receipt, 'utf8')).trim().split('\n').length, 11,
+      'oversized legacy requests must not invoke the SDK');
     server.kill('SIGTERM');
     await exited;
     assert.doesNotMatch(stderr, /offline-notion-token|synthetic-reflected-private-body/);

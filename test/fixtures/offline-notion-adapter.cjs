@@ -40,8 +40,8 @@ Module._load = function (name, ...args) {
       this.pages = { create: async body => {
         const title = body.properties.Name.title[0].text.content;
         record({ legacy: true, databaseId: body.parent.database_id,
-          hasFixtureCredential: options.auth === 'offline-notion-token' });
-        if (title === 'legacy-success') return { id: 'legacy-offline-page' };
+          hasFixtureCredential: options.auth === 'offline-notion-token', body });
+        if (title.startsWith('legacy-success')) return { id: 'legacy-offline-page' };
         const message = 'synthetic-reflected-private-body ' + options.auth;
         const logger = options.logger || ((...values) => console.error(...values));
         logger('warn', message, { body: message });

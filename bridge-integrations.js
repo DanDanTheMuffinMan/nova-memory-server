@@ -216,4 +216,4 @@ function createBridgeIntegrations({
   return { createNotionEntry, sendUnovaEvent };
 }
 
-module.exports = { createBridgeIntegrations };
+module.exports = { createBridgeIntegrations, notionTextChunks, NOTION_MAX_REQUEST_BYTES };

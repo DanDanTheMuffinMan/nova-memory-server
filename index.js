@@ -8,7 +8,7 @@ const { MEDIA_FILE_LIMIT_BYTES, canAcceptMedia } = require('./media-limits');
 const { Client: NotionClient } = require('@notionhq/client');
 const { isValidUserId } = require('./user-id');
 const { createApiSecurity } = require('./api-security');
-const { createBridgeIntegrations } = require('./bridge-integrations');
+const { createBridgeIntegrations, notionTextChunks, NOTION_MAX_REQUEST_BYTES } = require('./bridge-integrations');
 const { createBridgeIdempotency, BridgeIdempotencyError } = require('./bridge-idempotency');
 const { getOpenApiSpec, parsePublicOrigin } = require('./openapi');
 
@@ -122,26 +122,17 @@ const canSyncToNotion = (type) => {
   return false;
 };
 
-const NOTION_RICH_TEXT_MAX_LENGTH = 2000;
-
+class NotionLocalPayloadError extends Error {}
 const buildRichTextContentArray = (value) => {
-  if (value === undefined || value === null || value === '') {
-    return [{ text: { content: '' } }];
+  try {
+    return notionTextChunks(value == null ? '' : String(value))
+      .map(content => ({ text: { content } }));
+  } catch {
+    throw new NotionLocalPayloadError('Notion text cannot be represented within rich-text limits; no delivery attempted');
   }
-  
-  const text = String(value);
-  if (text.length <= NOTION_RICH_TEXT_MAX_LENGTH) {
-    return [{ text: { content: text } }];
-  }
-
-  const chunks = [];
-  for (let i = 0; i < text.length; i += NOTION_RICH_TEXT_MAX_LENGTH) {
-    chunks.push({
-      text: { content: text.slice(i, i + NOTION_RICH_TEXT_MAX_LENGTH) }
-    });
-  }
-  return chunks;
 };
+const notionWriteError = error => error instanceof NotionLocalPayloadError
+  ? error.message : NOTION_WRITE_FAILURE;
 
 const setRichTextProperty = (properties, name, value) => {
   if (!name || value === undefined || value === null || value === '') return;
@@ -160,7 +151,7 @@ const setDateProperty = (properties, name, value) => {
 const buildMemoryNotionProperties = ({ userId, topic, value, createdAt }) => {
   const properties = {
     [notionConfig.titleProperty]: {
-      title: [{ text: { content: topic || 'Memory' } }]
+      title: buildRichTextContentArray(topic || 'Memory')
     }
   };
 
@@ -180,7 +171,7 @@ const buildMemoryNotionProperties = ({ userId, topic, value, createdAt }) => {
 const buildJournalNotionProperties = ({ userId, title, content, createdAt }) => {
   const properties = {
     [notionConfig.titleProperty]: {
-      title: [{ text: { content: title || 'Journal Entry' } }]
+      title: buildRichTextContentArray(title || 'Journal Entry')
     }
   };
 
@@ -195,10 +186,11 @@ const createNotionPage = async ({ databaseId, properties }) => {
   if (!notion) {
     throw new Error('Notion client is not initialized. Please check NOTION_TOKEN configuration.');
   }
-  const response = await notion.pages.create({
-    parent: { database_id: databaseId },
-    properties
-  });
+  const body = { parent: { database_id: databaseId }, properties };
+  if (Buffer.byteLength(JSON.stringify(body), 'utf8') > NOTION_MAX_REQUEST_BYTES) {
+    throw new NotionLocalPayloadError('Notion request exceeds payload byte limit; no delivery attempted');
+  }
+  const response = await notion.pages.create(body);
   return response.id;
 };
 
@@ -217,7 +209,7 @@ const syncEntryToNotion = async (type, payload) => {
     const pageId = await createNotionPage({ databaseId, properties });
     return { synced: true, pageId };
   } catch (error) {
-    return { synced: false, error: NOTION_WRITE_FAILURE };
+    return { synced: false, error: notionWriteError(error) };
   }
 };
 
@@ -318,7 +310,7 @@ app.post('/notion/memory', async (req, res) => {
     const pageId = await createNotionPage({ databaseId: notionConfig.memoryDatabaseId, properties });
     res.json({ success: true, pageId });
   } catch (error) {
-    res.status(500).json({ error: NOTION_WRITE_FAILURE });
+    res.status(error instanceof NotionLocalPayloadError ? 400 : 500).json({ error: notionWriteError(error) });
   }
 });
 
@@ -336,7 +328,7 @@ app.post('/notion/journal', async (req, res) => {
     const pageId = await createNotionPage({ databaseId: notionConfig.journalDatabaseId, properties });
     res.json({ success: true, pageId });
   } catch (error) {
-    res.status(500).json({ error: NOTION_WRITE_FAILURE });
+    res.status(error instanceof NotionLocalPayloadError ? 400 : 500).json({ error: notionWriteError(error) });
   }
 });
 
