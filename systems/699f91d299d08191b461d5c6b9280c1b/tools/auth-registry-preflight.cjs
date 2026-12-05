@@ -1,13 +1,32 @@
 #!/usr/bin/env node
 'use strict';
-// Read-only, redacted rollout inspection for UNOVA e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7.
+// Read-only, redacted rollout inspection for UNOVA 7c6715bb9fd9f964368977a01114804320e702e9.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const MAX = 8 * 1024 * 1024;
 const C = fs.constants;
+// Mirror the exact candidate service parser; compare decoded member names per object.
+function parseUnambiguousRegistry(contents) {
+  const payload = JSON.parse(contents);
+  const scopes = [];
+  let previous;
+  for (const [token] of contents.matchAll(/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]:,]/g)) {
+    if (token === '{') scopes.push(new Set());
+    else if (token === '[') scopes.push(null);
+    else if (token === '}' || token === ']') scopes.pop();
+    else if (token === ':') {
+      const members = scopes[scopes.length - 1];
+      const name = JSON.parse(previous);
+      if (members.has(name)) throw new Error('Duplicate UNOVA auth registry JSON member');
+      members.add(name);
+    }
+    previous = token;
+  }
+  return payload;
+}
 function inspect(file) {
-  const result = {candidate:'e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7', registry:'unknown', marker:'unknown', active:0, revoked:0, malformed:0, duplicateHashes:0, modePrivate:false, reviewRequired:true, runtimeVerified:false, launchAuthorized:false};
+  const result = {candidate:'7c6715bb9fd9f964368977a01114804320e702e9', registry:'unknown', marker:'unknown', active:0, revoked:0, malformed:0, duplicateHashes:0, modePrivate:false, reviewRequired:true, runtimeVerified:false, launchAuthorized:false};
   try { fs.lstatSync(file + '.required'); result.marker = 'present'; }
   catch (e) { if (e.code !== 'ENOENT') return result; result.marker = 'absent'; }
   if (typeof C.O_NOFOLLOW !== 'number' || typeof C.O_NONBLOCK !== 'number') return result;
@@ -23,7 +42,7 @@ function inspect(file) {
     const end = fs.fstatSync(fd);
     if (n > MAX || n !== stat.size || end.size !== stat.size || end.mtimeMs !== stat.mtimeMs || end.ctimeMs !== stat.ctimeMs) { result.registry = 'unstable-or-oversize'; return result; }
     let payload;
-    try { payload = JSON.parse(buf.subarray(0,n).toString('utf8')); } catch { result.registry = 'malformed'; return result; }
+    try { payload = parseUnambiguousRegistry(buf.subarray(0,n).toString('utf8')); } catch { result.registry = 'malformed'; return result; }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Array.isArray(payload.tokens)) { result.registry = 'malformed'; return result; }
     const seen = new Set();
     for (const token of payload.tokens) {
@@ -58,6 +77,27 @@ function selfTest() {
     check('revoked-only blocks',()=>{write([{hash,revokedAt:'revoked'}]); assert.equal(inspect(file).reviewRequired,true);});
     check('insecure mode reported not repaired',()=>{write([token],0o644); assert.equal(inspect(file).reviewRequired,true); assert.equal(fs.statSync(file).mode & 0o777,0o644);});
     check('invalid JSON blocked',()=>{fs.writeFileSync(file,'{'); assert.equal(inspect(file).registry,'malformed');});
+    check('duplicate decoded JSON members require review without mutation',()=>{
+      const record=JSON.stringify(token);
+      const variants=[
+        `{"tokens":[{"hash":"${hash}","revokedAt":"revoked","revokedAt":null}]}`,
+        `{"tokens":[{"hash":"${hash}","revokedAt":"revoked","revoked\\u0041t":null}]}`,
+        `{"tokens":[],"tokens":[${record}]}`,
+        `{"tokens":[{"hash":"${hash}","revokedAt":null,"revokedAt":"revoked"}]}`,
+        `{"tokens":[${record}],"audit":[{"x":1,"x":2}]}`
+      ];
+      for (const raw of variants) {
+        fs.writeFileSync(file,raw); fs.chmodSync(file,0o600);
+        const stat=fs.statSync(file); const r=inspect(file);
+        assert.equal(r.registry,'malformed'); assert.equal(r.reviewRequired,true);
+        assert.equal(r.launchAuthorized,false); assert.equal(r.runtimeVerified,false);
+        assert(!JSON.stringify(r).includes(hash));
+        assert.equal(fs.readFileSync(file,'utf8'),raw);
+        assert.equal(fs.statSync(file).mode,stat.mode); assert.equal(fs.statSync(file).mtimeMs,stat.mtimeMs);
+      }
+      fs.writeFileSync(file,`{"tokens":[${record}],"audit":[{"x":"{}:,[]"},{"x":2}]}`);
+      assert.equal(inspect(file).reviewRequired,false);
+    });
     check('symlink refused',()=>{fs.unlinkSync(file); fs.symlinkSync(file+'.required',file); assert.equal(inspect(file).registry,'unreadable'); assert.equal(inspect(file).reviewRequired,true);});
     console.log(`${count}/${count} passed`);
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
