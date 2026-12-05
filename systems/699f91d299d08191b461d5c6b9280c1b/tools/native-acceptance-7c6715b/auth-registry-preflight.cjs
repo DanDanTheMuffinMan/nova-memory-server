@@ -44,6 +44,9 @@ function inspect(file) {
     let payload;
     try { payload = parseUnambiguousRegistry(buf.subarray(0,n).toString('utf8')); } catch { result.registry = 'malformed'; return result; }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Array.isArray(payload.tokens)) { result.registry = 'malformed'; return result; }
+    // Match the candidate's normalizeStore version coercion; an uncoercible
+    // JSON value must not pass preflight when service startup would reject it.
+    try { Number(payload.version || 1); } catch { result.registry = 'malformed'; return result; }
     const seen = new Set();
     for (const token of payload.tokens) {
       if (!token || typeof token !== 'object' || Array.isArray(token) || typeof token.hash !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(token.hash) || (token.revokedAt !== null && (typeof token.revokedAt !== 'string' || !token.revokedAt.trim()))) { result.malformed++; continue; }
@@ -97,6 +100,17 @@ function selfTest() {
       }
       fs.writeFileSync(file,`{"tokens":[${record}],"audit":[{"x":"{}:,[]"},{"x":2}]}`);
       assert.equal(inspect(file).reviewRequired,false);
+    });
+    check('service version normalization parity',()=>{
+      for (const version of [{toString:null},[{toString:null}],{toString:0,valueOf:0},1,'1',{},null]) {
+        fs.writeFileSync(file,JSON.stringify({version,tokens:[token]})); fs.chmodSync(file,0o600);
+        const before=fs.readFileSync(file); const stat=fs.statSync(file);
+        let rejected=false; try { Number(version || 1); } catch { rejected=true; }
+        const r=inspect(file); assert.equal(r.reviewRequired,rejected);
+        assert.equal(r.registry,rejected?'malformed':'valid'); assert.equal(r.launchAuthorized,false);
+        assert(!JSON.stringify(r).includes(hash)); assert.deepEqual(fs.readFileSync(file),before);
+        assert.equal(fs.statSync(file).mode,stat.mode); assert.equal(fs.statSync(file).mtimeMs,stat.mtimeMs);
+      }
     });
     check('symlink refused',()=>{fs.unlinkSync(file); fs.symlinkSync(file+'.required',file); assert.equal(inspect(file).registry,'unreadable'); assert.equal(inspect(file).reviewRequired,true);});
     console.log(`${count}/${count} passed`);

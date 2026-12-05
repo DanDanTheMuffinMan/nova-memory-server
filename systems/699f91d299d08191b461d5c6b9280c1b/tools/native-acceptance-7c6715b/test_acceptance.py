@@ -21,6 +21,14 @@ class Integration(unittest.TestCase):
         self.reg.write_text('{"tokens":[{"hash":"'+SECRET+'","revokedAt":"revoked","revoked\\u0041t":null}]}'); self.assert_blocked('registry-review-required')
     def test_duplicate_hash(self):
         self.reg.write_text(json.dumps({'tokens':[{'hash':SECRET,'revokedAt':None}]*2})); self.assert_blocked('registry-review-required')
+    def test_service_version_normalization(self):
+        for version in ({'toString':None},[{'toString':None}],{'toString':0,'valueOf':0}):
+            with self.subTest(version=version):
+                self.reg.write_text(json.dumps({'version':version,'tokens':[{'hash':SECRET,'revokedAt':None}]}))
+                before=self.reg.read_bytes(); st=self.reg.stat()
+                self.assert_blocked('registry-review-required')
+                self.assertEqual(self.reg.read_bytes(),before)
+                self.assertEqual((self.reg.stat().st_mode,self.reg.stat().st_mtime_ns),(st.st_mode,st.st_mtime_ns))
     def test_missing_marker(self): self.marker.unlink(); self.assert_blocked('registry-review-required')
     def test_missing_registry(self): self.reg.unlink(); self.assert_blocked('registry-review-required')
     def test_insecure_permissions(self): self.reg.chmod(0o644); self.assert_blocked('registry-review-required'); self.assertEqual(self.reg.stat().st_mode&0o777,0o644)
