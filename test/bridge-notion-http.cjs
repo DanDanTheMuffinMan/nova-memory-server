@@ -164,16 +164,19 @@ test('authenticated journal bridge uses its Notion database and replays one deli
           !/[\uD800-\uDBFF]$/.test(x.text.content) && !/^[\uDC00-\uDFFF]/.test(x.text.content)));
       }
     }
+    // The public HTTP parser retains its pre-existing 100 KiB limit.
+    // Oversized JSON is refused before route dispatch; the SDK-specific
+    // limits are exercised independently in legacy-notion-payload.test.js.
     for (const [route, payload, field] of [['/notion/memory', longMemory, 'value'],
       ['/notion/journal', longJournal, 'content'], ['/memory', longMemory, 'value'],
       ['/journal', longJournal, 'content']]) {
-      for (const [value, error] of [['x'.repeat(200001),
-        'Notion text cannot be represented within rich-text limits; no delivery attempted'],
-        ['漢'.repeat(180000), 'Notion request exceeds payload byte limit; no delivery attempted']]) {
-        const result = await legacyPost(route, { ...payload, [field]: value, syncToNotion: true });
-        if (route.startsWith('/notion/')) assert.deepEqual(result, { status: 400, body: { error } });
-        else assert.deepEqual(result, { status: 200, body: { success: true, notion: { synced: false, error } } });
-      }
+      const response = await fetch(base + route, {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, [field]: 'x'.repeat(200001), syncToNotion: true }),
+        signal: AbortSignal.timeout(5000)
+      });
+      assert.equal(response.status, 413);
+      await response.text();
     }
     assert.equal((await readFile(receipt, 'utf8')).trim().split('\n').length, 11,
       'oversized legacy requests must not invoke the SDK');
