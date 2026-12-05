@@ -274,3 +274,51 @@ test('both bridge transports redact upstream bodies and transport exceptions', a
     }
   }
 });
+
+
+test('Notion rich-text chunks preserve long entries, titles and user IDs in a single request', async () => {
+  const cases = [
+    { title: 'short', content: 'plain', userId: 'sample-user' },
+    { title: 'title', content: 'x'.repeat(2000), userId: 'sample-user' },
+    { title: 'title', content: 'x'.repeat(2001), userId: 'sample-user' },
+    { title: 'title', content: 'x'.repeat(1999) + '😀' + 'y', userId: 'sample-user' },
+    { title: 'x'.repeat(2001), content: 'body', userId: 'sample-user' },
+    { title: 'title', content: 'abc\n'.repeat(20000), userId: 'x'.repeat(2001) }
+  ];
+  for (const fields of cases) {
+    const calls = [];
+    const { createNotionEntry } = createBridgeIntegrations({
+      env: { NOTION_TOKEN: 'synthetic', NOTION_DATABASE_ID: 'synthetic', NOTION_USER_PROPERTY: 'User' },
+      post: async (url, body) => {
+        calls.push(body);
+        const arrays = [body.properties.Name.title, body.children[0].paragraph.rich_text, body.properties.User.rich_text];
+        const valid = arrays.every(a => a.length <= 100 && a.every(r =>
+          typeof r.text.content === 'string' && r.text.content.length <= 2000 &&
+          !/[\uD800-\uDBFF]$/.test(r.text.content) && !/^[\uDC00-\uDFFF]/.test(r.text.content)));
+        if (!valid) throw { response: { status: 400 } };
+        return { data: { id: 'synthetic-page' } };
+      }
+    });
+    assert.equal((await createNotionEntry({ ...record, ...fields })).success, true);
+    assert.equal(calls.length, 1);
+    const body = calls[0];
+    assert.equal(body.properties.Name.title.map(r => r.text.content).join(''), fields.title);
+    assert.equal(body.children[0].paragraph.rich_text.map(r => r.text.content).join(''), fields.content);
+    assert.equal(body.properties.User.rich_text.map(r => r.text.content).join(''), fields.userId);
+  }
+});
+
+test('Notion unrepresentable rich text returns bounded failure without calling transport', async () => {
+  let calls = 0;
+  const { createNotionEntry } = createBridgeIntegrations({
+    env: { NOTION_TOKEN: 'synthetic', NOTION_DATABASE_ID: 'synthetic' },
+    post: async () => { calls++; return { data: { id: 'unexpected' } }; }
+  });
+  for (const content of ['x'.repeat(200001), { private: 'not a string' }]) {
+    assert.deepEqual(await createNotionEntry({ ...record, content }), {
+      enabled: true, success: false,
+      error: 'Notion text cannot be represented within rich-text limits; no delivery attempted'
+    });
+  }
+  assert.equal(calls, 0);
+});

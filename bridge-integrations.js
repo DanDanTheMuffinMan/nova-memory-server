@@ -20,6 +20,22 @@ function deliveryFailure(error) {
   return { enabled: true, success: false, error: 'Bridge delivery failed; remote outcome unknown' };
 }
 
+// Notion caps each text.content at 2,000 characters and each rich-text array at 100.
+function notionTextChunks(value) {
+  if (typeof value !== 'string') throw new TypeError('Notion text must be a string');
+  const chunks = [];
+  for (let start = 0; start < value.length;) {
+    let end = Math.min(start + 2000, value.length);
+    // Keep a UTF-16 surrogate pair together at a chunk boundary.
+    if (end < value.length && /[\uD800-\uDBFF]/.test(value[end - 1]) &&
+        /[\uDC00-\uDFFF]/.test(value[end])) end--;
+    chunks.push(value.slice(start, end));
+    if (chunks.length > 100) throw new RangeError('Notion rich-text array exceeds limit');
+    start = end;
+  }
+  return chunks.length ? chunks : [''];
+}
+
 function createBridgeIntegrations({
   env = process.env,
   deliveryTimeoutMs = DELIVERY_TIMEOUT_MS,
@@ -71,7 +87,7 @@ function createBridgeIntegrations({
   const buildNotionProperties = ({ title, tags, userId, entryType, config }) => {
     const properties = {
       [config.titleProperty]: {
-        title: [{ text: { content: title } }]
+        title: notionTextChunks(title).map(content => ({ text: { content } }))
       }
     };
   
@@ -83,7 +99,7 @@ function createBridgeIntegrations({
   
     if (userId && config.userProperty) {
       properties[config.userProperty] = {
-        rich_text: [{ text: { content: userId } }]
+        rich_text: notionTextChunks(userId).map(content => ({ text: { content } }))
       };
     }
   
@@ -103,7 +119,7 @@ function createBridgeIntegrations({
         object: 'block',
         type: 'paragraph',
         paragraph: {
-          rich_text: [{ type: 'text', text: { content } }]
+          rich_text: notionTextChunks(content).map(content => ({ type: 'text', text: { content } }))
         }
       }
     ];
@@ -123,8 +139,13 @@ function createBridgeIntegrations({
       return { enabled: false };
     }
   
-    const properties = buildNotionProperties({ title, tags, userId, entryType, config });
-    const children = buildNotionChildren({ content });
+    let properties, children;
+    try {
+      properties = buildNotionProperties({ title, tags, userId, entryType, config });
+      children = buildNotionChildren({ content });
+    } catch {
+      return { enabled: true, success: false, error: 'Notion text cannot be represented within rich-text limits; no delivery attempted' };
+    }
   
     try {
       const response = await postWithDeadline(
