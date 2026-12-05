@@ -322,3 +322,33 @@ test('Notion unrepresentable rich text returns bounded failure without calling t
   }
   assert.equal(calls, 0);
 });
+
+test('Notion byte budget includes UTF-8, JSON escapes and all properties before transport', async () => {
+  const cases = [
+    { content: 'x'.repeat(180000), allowed: true },
+    { content: '😀'.repeat(90000), allowed: true },
+    { content: '漢'.repeat(180000), allowed: false },
+    { content: '\u0001'.repeat(90000), allowed: false },
+    { content: '漢'.repeat(80000), title: '漢'.repeat(50000),
+      userId: '漢'.repeat(50000), allowed: false }
+  ];
+  for (const { allowed, ...fields } of cases) {
+    let calls = 0;
+    const bridge = createBridgeIntegrations({
+      env: { NOTION_TOKEN: 'synthetic', NOTION_DATABASE_ID: 'synthetic', NOTION_USER_PROPERTY: 'User' },
+      post: async (url, body) => {
+        calls++;
+        assert.ok(Buffer.byteLength(JSON.stringify(body), 'utf8') <= 500000);
+        assert.equal(body.children[0].paragraph.rich_text.map(r => r.text.content).join(''), fields.content);
+        return { data: { id: 'synthetic-page' } };
+      }
+    });
+    const result = await bridge.createNotionEntry({ ...record, ...fields });
+    assert.equal(result.success, allowed);
+    assert.equal(calls, allowed ? 1 : 0);
+    if (!allowed) assert.deepEqual(result, {
+      enabled: true, success: false,
+      error: 'Notion request exceeds payload byte limit; no delivery attempted'
+    });
+  }
+});

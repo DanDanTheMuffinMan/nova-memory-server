@@ -4,6 +4,8 @@
 const NOTION_API_URL = 'https://api.notion.com/v1/pages';
 const DEFAULT_NOTION_VERSION = '2022-06-28';
 const DELIVERY_TIMEOUT_MS = 10_000;
+// Conservative decimal interpretation of Notion's documented 500 KB maximum.
+const NOTION_MAX_REQUEST_BYTES = 500_000;
 class BridgeDeliveryTimeout extends Error {}
 
 // Upstream responses and transport exceptions can contain private data,
@@ -147,14 +149,16 @@ function createBridgeIntegrations({
       return { enabled: true, success: false, error: 'Notion text cannot be represented within rich-text limits; no delivery attempted' };
     }
   
+    // Measure the complete UTF-8 JSON payload, including escaped characters.
+    const body = { parent: { database_id: config.databaseId }, properties, children };
+    if (Buffer.byteLength(JSON.stringify(body), 'utf8') > NOTION_MAX_REQUEST_BYTES) {
+      return { enabled: true, success: false, error: 'Notion request exceeds payload byte limit; no delivery attempted' };
+    }
+
     try {
       const response = await postWithDeadline(
         NOTION_API_URL,
-        {
-          parent: { database_id: config.databaseId },
-          properties,
-          children
-        },
+        body,
         {
           headers: {
             Authorization: `Bearer ${config.token}`,
