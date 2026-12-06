@@ -1,0 +1,45 @@
+name: Candidate dependency lockfile probe
+on:
+  push:
+    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
+    paths: ['.github/workflows/candidate-lockfile-probe.yml']
+permissions:
+  contents: read
+jobs:
+  lockfile:
+    if: github.repository == 'DanDanTheMuffinMan/nova-memory-server' && github.ref == 'refs/heads/systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - name: Generate and verify a candidate lock without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e package-lock.json
+          test ! -e node_modules
+          node --version
+          npm --version
+          manifest_before=$(sha256sum package.json)
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --package-lock=true
+          test "$manifest_before" = "$(sha256sum package.json)"
+          node -e 'const a=require("./package.json"),b=require("./package-lock.json");const assert=require("node:assert/strict");assert.equal(b.lockfileVersion,3);assert.deepEqual(b.packages[""].dependencies||{},a.dependencies||{});'
+          lock_before=$(sha256sum package-lock.json)
+          npm ci --ignore-scripts --no-audit --no-fund
+          test "$lock_before" = "$(sha256sum package-lock.json)"
+          test "$manifest_before" = "$(sha256sum package.json)"
+          sha256sum package.json package-lock.json
+          echo 'LOCK_GENERATION_AND_FROZEN_INSTALL_PASS'
+      - name: Retain only the generated lock for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-package-lock-${{ github.sha }}
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
