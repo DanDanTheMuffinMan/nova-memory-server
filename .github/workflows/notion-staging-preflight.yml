@@ -34,13 +34,14 @@ jobs:
       - name: Execute read-only Notion preflight
         shell: bash
         env:
-          NOVA_NOTION_STAGING_DATABASE_ID: ${{ secrets.NOVA_NOTION_STAGING_DATABASE_ID }}
+          # Pin the independently identified synthetic-only database; this ID is not a credential.
+          NOVA_NOTION_STAGING_DATABASE_ID: '42eff20c-21f3-8113-922c-eb7e5f451c53'
           NOVA_NOTION_STAGING_TOKEN: ${{ secrets.NOVA_NOTION_STAGING_TOKEN }}
           NOVA_NOTION_STAGING_WRITE: 'NO'
           NOVA_NOTION_STAGING_RUN_ID: ''
         run: |
           set -euo pipefail
-          if [[ -z "$NOVA_NOTION_STAGING_DATABASE_ID" || -z "$NOVA_NOTION_STAGING_TOKEN" ]]; then
+          if [[ -z "$NOVA_NOTION_STAGING_TOKEN" ]]; then
             echo 'BLOCKED_MISSING_STAGING_CONFIGURATION' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
