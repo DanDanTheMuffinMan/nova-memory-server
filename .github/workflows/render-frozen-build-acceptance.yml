@@ -1,0 +1,100 @@
+name: Isolated Render frozen build acceptance
+on:
+  push:
+    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
+    paths:
+      - '**.js'
+      - '**.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/render-frozen-build-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  production-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Frozen production-mode build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          node --version
+          npm --version
+          NODE_ENV=production npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          git diff --exit-code -- package.json package-lock.json
+      - name: Verify actual npm start with synthetic read-only admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const { spawn } = require('node:child_process');
+          const { randomBytes } = require('node:crypto');
+          const { once } = require('node:events');
+          const { waitForLoopbackPort } = require('./test/fixtures/loopback-readiness.cjs');
+          const key = randomBytes(32).toString('hex');
+          const child = spawn('npm', ['start'], {
+            detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+            env: {
+              PATH: process.env.PATH, HOME: process.env.HOME,
+              NODE_ENV: 'production', PORT: '0', NOVA_MEMORY_HOST: '127.0.0.1',
+              NOVA_MEMORY_API_KEY: key,
+              NOVA_MEMORY_PUBLIC_ORIGIN: 'https://nova-disposable.example.invalid'
+            }
+          });
+          // Drain child output, but never print it or the synthetic credentials.
+          child.stdout.on('data', () => {});
+          child.stderr.on('data', () => {});
+          async function main() {
+            try {
+              const port = await waitForLoopbackPort(child, 20000);
+              const request = (route, token) => fetch('http://127.0.0.1:' + port + route, {
+                headers: token ? { Authorization: 'Bearer ' + token } : {},
+                redirect: 'manual', signal: AbortSignal.timeout(5000)
+              });
+              assert.equal((await request('/')).status, 200);
+              const schema = await request('/openapi.json');
+              assert.equal(schema.status, 200);
+              assert.deepEqual((await schema.json()).servers, [{url:'https://nova-disposable.example.invalid'}]);
+              assert.equal((await request('/notion/status')).status, 401);
+              assert.equal((await request('/notion/status', 'wrong')).status, 401);
+              const status = await request('/notion/status', key);
+              assert.equal(status.status, 200);
+              const body = await status.json();
+              assert.equal(body.configured, false);
+              assert.equal(body.databases.memory, false);
+              assert.equal(body.databases.journal, false);
+              console.log('PASS: npm start production-mode read-only admission; integrations unconfigured');
+            } finally {
+              // Kill only the disposable npm process group, including its server.
+              if (child.pid) {
+                try { process.kill(-child.pid, 'SIGTERM'); } catch (e) { if(e.code !== 'ESRCH') throw e; }
+                if (child.exitCode === null && child.signalCode === null) {
+                  await Promise.race([once(child, 'exit'), new Promise(r => setTimeout(r, 2000))]);
+                }
+                try { process.kill(-child.pid, 'SIGKILL'); } catch (e) { if(e.code !== 'ESRCH') throw e; }
+              }
+            }
+          }
+          main().catch(() => { console.error('Production-mode npm start acceptance failed'); process.exitCode = 1; });
+          NODE
+      - name: Verify staging launcher on frozen production dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          env -i PATH="$PATH" HOME="$HOME" NODE_ENV=production node test/staging-https-smoke.cjs
+          git diff --exit-code -- package.json package-lock.json
+          echo RENDER_FROZEN_BUILD_REHEARSAL_PASS
