@@ -1,0 +1,56 @@
+name: Notion staging read-only preflight
+on:
+  push:
+    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
+    paths: ['.github/workflows/notion-staging-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: unova-notion-staging-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'DanDanTheMuffinMan/nova-memory-server' && github.ref == 'refs/heads/systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: unova-notion-staging
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - name: Confirm exact checkout and offline gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node check-notion-staging.js --self-test
+      - name: Install candidate dependencies without integration credentials
+        shell: bash
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Execute read-only Notion preflight
+        shell: bash
+        env:
+          NOVA_NOTION_STAGING_DATABASE_ID: ${{ secrets.NOVA_NOTION_STAGING_DATABASE_ID }}
+          NOVA_NOTION_STAGING_TOKEN: ${{ secrets.NOVA_NOTION_STAGING_TOKEN }}
+          NOVA_NOTION_STAGING_WRITE: 'NO'
+          NOVA_NOTION_STAGING_RUN_ID: ''
+        run: |
+          set -euo pipefail
+          if [[ -z "$NOVA_NOTION_STAGING_DATABASE_ID" || -z "$NOVA_NOTION_STAGING_TOKEN" ]]; then
+            echo 'BLOCKED_MISSING_STAGING_CONFIGURATION' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Never print raw process output; assert the exact expected receipt.
+          receipt="$(node check-notion-staging.js 2>/dev/null)" || {
+            echo 'LIVE_PREFLIGHT_FAILED' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          if [[ "$receipt" != '{"stage":"PREFLIGHT_PASS_READ_ONLY","pageWrites":0}' ]]; then
+            echo 'UNEXPECTED_PREFLIGHT_RECEIPT' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo 'PREFLIGHT_PASS_READ_ONLY pageWrites=0' | tee -a "$GITHUB_STEP_SUMMARY"
