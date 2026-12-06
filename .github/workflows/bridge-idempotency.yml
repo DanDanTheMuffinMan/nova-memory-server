@@ -9,6 +9,8 @@ on:
       - 'test/bridge-idempotency.test.js'
       - 'test/bridge-idempotency-http.cjs'
       - 'test/bridge-integrations.test.js'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/bridge-idempotency.yml'
   push:
     paths:
@@ -19,6 +21,8 @@ on:
       - 'test/bridge-idempotency.test.js'
       - 'test/bridge-idempotency-http.cjs'
       - 'test/bridge-integrations.test.js'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/bridge-idempotency.yml'
 
 permissions:
@@ -41,6 +45,9 @@ jobs:
       - name: Replay, concurrency and integration tests
         run: node --test test/bridge-idempotency.test.js test/bridge-integrations.test.js
       - name: Install dependencies for loopback HTTP smoke
-        run: npm install --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify real HTTP keyed retries and loopback delivery
-        run: node test/bridge-idempotency-http.cjs
+        run: |
+          set -euo pipefail
+          node test/bridge-idempotency-http.cjs
+          git diff --exit-code -- package.json package-lock.json

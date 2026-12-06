@@ -7,6 +7,8 @@ on:
       - "user-id.js"
       - "test/user-id.test.js"
       - "test/user-id-http-smoke.cjs"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/user-id-integrity.yml"
   push:
     paths:
@@ -15,6 +17,8 @@ on:
       - "user-id.js"
       - "test/user-id.test.js"
       - "test/user-id-http-smoke.cjs"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/user-id-integrity.yml"
   workflow_dispatch:
 
@@ -40,5 +44,6 @@ jobs:
       - name: Exercise HTTP identity boundaries without external services
         run: |
           set -euo pipefail
-          npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+          npm ci --ignore-scripts --no-audit --no-fund
           node test/user-id-http-smoke.cjs
+          git diff --exit-code -- package.json package-lock.json
