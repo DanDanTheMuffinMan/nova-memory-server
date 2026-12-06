@@ -33,9 +33,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+          npm ci --ignore-scripts --no-audit --no-fund
           node --test test/bridge-notion-http.cjs
           node test/bridge-idempotency-http.cjs
           node test/user-id-http-smoke.cjs
           node test/runtime-smoke.cjs
           node test/staging-https-smoke.cjs
+          git diff --exit-code -- package.json package-lock.json
