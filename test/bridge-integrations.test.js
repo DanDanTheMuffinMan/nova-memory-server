@@ -399,3 +399,37 @@ test('Notion multi-select rejects invalid tags before sending any page request',
   assert.equal((await bridge.createNotionEntry({ ...record, tags: ['one,two'] })).success, true);
   assert.equal(calls, 1);
 });
+
+
+test('Notion requires a nonempty page identifier before acknowledging delivery', async () => {
+  const cases = [
+    null, {}, { data: null }, { data: {} }, { data: { id: '' } },
+    { data: { id: '  ' } }, { data: { id: ' page ' } },
+    { data: { id: 42 } }, { data: { id: { private: 'upstream detail' } } }
+  ];
+  for (const response of cases) {
+    let calls = 0;
+    const bridge = createBridgeIntegrations({
+      env: { NOTION_TOKEN: 'synthetic', NOTION_DATABASE_ID: 'synthetic' },
+      post: async () => { calls++; return response; }
+    });
+    assert.deepEqual(await bridge.createNotionEntry(record), {
+      enabled: true, success: false,
+      error: 'Notion page acknowledgement invalid; remote outcome unknown'
+    });
+    assert.equal(calls, 1, 'ambiguous delivery must not be retried');
+  }
+  let calls = 0;
+  const bridge = createBridgeIntegrations({
+    env: { NOTION_TOKEN: 'synthetic', NOTION_DATABASE_ID: 'synthetic' },
+    post: async () => {
+      calls++;
+      return { data: { id: '22222222-2222-4222-8222-222222222222', url: 'https://notion.so/synthetic' } };
+    }
+  });
+  assert.deepEqual(await bridge.createNotionEntry(record), {
+    enabled: true, success: true, pageId: '22222222-2222-4222-8222-222222222222',
+    url: 'https://notion.so/synthetic'
+  });
+  assert.equal(calls, 1);
+});

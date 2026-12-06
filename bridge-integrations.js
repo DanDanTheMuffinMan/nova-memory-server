@@ -177,10 +177,16 @@ function createBridgeIntegrations({
         }
       );
   
+      // A resolved transport is not proof that Notion created a page.
+      // Missing or malformed identifiers leave delivery ambiguous; do not retry.
+      const pageId = response?.data?.id;
+      if (typeof pageId !== 'string' || !pageId.length || pageId.trim() !== pageId) {
+        return { enabled: true, success: false, error: 'Notion page acknowledgement invalid; remote outcome unknown' };
+      }
       return {
         enabled: true,
         success: true,
-        pageId: response.data?.id,
+        pageId,
         url: response.data?.url
       };
     } catch (error) {
