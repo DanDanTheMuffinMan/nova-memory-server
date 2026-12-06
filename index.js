@@ -134,51 +134,56 @@ const buildRichTextContentArray = (value) => {
 const notionWriteError = error => error instanceof NotionLocalPayloadError
   ? error.message : NOTION_WRITE_FAILURE;
 
+// Refuse lossy active property mappings before creating a remote page.
+// Define own data properties so special names cannot invoke prototype setters.
+const addNotionProperty = (properties, name, value) => {
+  if (typeof name !== 'string' || !name.trim() || Object.hasOwn(properties, name)) {
+    throw new NotionLocalPayloadError('Notion property mapping invalid or overlapping; no delivery attempted');
+  }
+  Object.defineProperty(properties, name, {
+    value, enumerable: true, configurable: true, writable: true
+  });
+};
+
 const setRichTextProperty = (properties, name, value) => {
   if (!name || value === undefined || value === null || value === '') return;
-  properties[name] = {
+  addNotionProperty(properties, name, {
     rich_text: buildRichTextContentArray(value)
-  };
+  });
 };
 
 const setDateProperty = (properties, name, value) => {
   if (!name || !value) return;
-  properties[name] = {
+  addNotionProperty(properties, name, {
     date: { start: value }
-  };
+  });
 };
 
 const buildMemoryNotionProperties = ({ userId, topic, value, createdAt }) => {
-  const properties = {
-    [notionConfig.titleProperty]: {
-      title: buildRichTextContentArray(topic || 'Memory')
-    }
-  };
+  const properties = {};
+  addNotionProperty(properties, notionConfig.titleProperty, {
+    title: buildRichTextContentArray(topic || 'Memory')
+  });
 
-  // Only set topic property if it's different from title property to avoid duplication
-  if (notionConfig.memoryTopicProperty && 
-      notionConfig.titleProperty &&
+  // The same topic is intentionally represented by the title when configured so.
+  if (notionConfig.memoryTopicProperty &&
       notionConfig.memoryTopicProperty !== notionConfig.titleProperty) {
     setRichTextProperty(properties, notionConfig.memoryTopicProperty, topic);
   }
   setRichTextProperty(properties, notionConfig.memoryValueProperty, value);
   setRichTextProperty(properties, notionConfig.userIdProperty, userId);
   setDateProperty(properties, notionConfig.createdAtProperty, createdAt);
-
   return properties;
 };
 
 const buildJournalNotionProperties = ({ userId, title, content, createdAt }) => {
-  const properties = {
-    [notionConfig.titleProperty]: {
-      title: buildRichTextContentArray(title || 'Journal Entry')
-    }
-  };
-
+  const properties = {};
+  addNotionProperty(properties, notionConfig.titleProperty, {
+    title: buildRichTextContentArray(title || 'Journal Entry')
+  });
   setRichTextProperty(properties, notionConfig.journalContentProperty, content);
   setRichTextProperty(properties, notionConfig.userIdProperty, userId);
   setDateProperty(properties, notionConfig.createdAtProperty, createdAt);
-
   return properties;
 };
 
