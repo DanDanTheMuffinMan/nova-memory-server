@@ -433,3 +433,50 @@ test('Notion requires a nonempty page identifier before acknowledging delivery',
   });
   assert.equal(calls, 1);
 });
+
+
+test('Notion property mappings cannot silently overwrite or omit active metadata', async () => {
+  const env = { NOTION_TOKEN: 'fixture', NOTION_DATABASE_ID: 'fixture-db',
+    NOTION_TAGS_PROPERTY: 'Tags', NOTION_USER_PROPERTY: 'User',
+    NOTION_ENTRY_TYPE_PROPERTY: 'EntryType' };
+  const calls = [];
+  const bridge = createBridgeIntegrations({ env, post: async (url, body) => {
+    calls.push(JSON.parse(JSON.stringify(body)));
+    return { data: { id: 'fixture-page' } };
+  } });
+  const names = { titleProperty: 'Name', tagsProperty: 'Tags',
+    userProperty: 'User', entryTypeProperty: 'EntryType' };
+  const roles = Object.keys(names);
+  const rejected = { enabled: true, success: false,
+    error: 'Notion property mapping invalid or overlapping; no delivery attempted' };
+  for (let i = 0; i < roles.length; i++) {
+    for (let j = i + 1; j < roles.length; j++) {
+      assert.deepEqual(await bridge.createNotionEntry({ ...record,
+        overrides: { [roles[j]]: names[roles[i]] } }), rejected);
+    }
+  }
+  for (const tagsProperty of [42, ['Other'], {}, '  ']) {
+    assert.deepEqual(await bridge.createNotionEntry({ ...record,
+      overrides: { tagsProperty } }), rejected);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal((await bridge.createNotionEntry(record)).success, true);
+  const expected = calls[0].properties;
+  for (const role of roles) {
+    const result = await bridge.createNotionEntry({ ...record,
+      overrides: { [role]: '__proto__' } });
+    assert.equal(result.success, true);
+    const p = calls.at(-1).properties;
+    assert.equal(Object.keys(p).length, 4);
+    assert.ok(Object.hasOwn(p, '__proto__'));
+    assert.deepEqual(p['__proto__'], expected[names[role]]);
+    for (const other of roles.filter(x => x !== role)) {
+      assert.deepEqual(p[names[other]], expected[names[other]]);
+    }
+  }
+  assert.equal((await bridge.createNotionEntry({ ...record, tags: [],
+    overrides: { tagsProperty: 'Name' } })).success, true);
+  assert.deepEqual(calls.at(-1).properties.Name, expected.Name);
+  assert.equal(Object.keys(calls.at(-1).properties).length, 3);
+  assert.equal(calls.length, 6);
+});

@@ -7,6 +7,7 @@ const DELIVERY_TIMEOUT_MS = 10_000;
 // Conservative decimal interpretation of Notion's documented 500 KB maximum.
 const NOTION_MAX_REQUEST_BYTES = 500_000;
 class BridgeDeliveryTimeout extends Error {}
+class NotionPropertyMappingError extends Error {}
 
 // Upstream responses and transport exceptions can contain private data,
 // reflected authorization headers, or internal URLs. Return only bounded
@@ -87,33 +88,33 @@ function createBridgeIntegrations({
   });
   
   const buildNotionProperties = ({ title, tags, userId, entryType, config }) => {
-    const properties = {
-      [config.titleProperty]: {
-        title: notionTextChunks(title).map(content => ({ text: { content } }))
+    const entries = [];
+    const used = new Set();
+    const add = (key, value) => {
+      if (typeof key !== 'string' || !key.trim() || used.has(key)) {
+        throw new NotionPropertyMappingError();
       }
+      used.add(key);
+      entries.push([key, value]);
     };
-  
+    add(config.titleProperty, {
+      title: notionTextChunks(title).map(content => ({ text: { content } }))
+    });
     if (Array.isArray(tags) && tags.length && config.tagsProperty) {
-      properties[config.tagsProperty] = {
-        multi_select: tags.map((tag) => ({ name: tag }))
-      };
+      add(config.tagsProperty, { multi_select: tags.map(tag => ({ name: tag })) });
     }
-  
     if (userId && config.userProperty) {
-      properties[config.userProperty] = {
+      add(config.userProperty, {
         rich_text: notionTextChunks(userId).map(content => ({ text: { content } }))
-      };
+      });
     }
-  
     if (entryType && config.entryTypeProperty) {
-      properties[config.entryTypeProperty] = {
-        select: { name: entryType }
-      };
+      add(config.entryTypeProperty, { select: { name: entryType } });
     }
-  
-    return properties;
+    // Object.fromEntries defines own data properties, including "__proto__".
+    return Object.fromEntries(entries);
   };
-  
+
   const buildNotionChildren = ({ content }) => {
     if (!content) return [];
     return [
@@ -154,7 +155,10 @@ function createBridgeIntegrations({
     try {
       properties = buildNotionProperties({ title, tags, userId, entryType, config });
       children = buildNotionChildren({ content });
-    } catch {
+    } catch (error) {
+      if (error instanceof NotionPropertyMappingError) {
+        return { enabled: true, success: false, error: 'Notion property mapping invalid or overlapping; no delivery attempted' };
+      }
       return { enabled: true, success: false, error: 'Notion text cannot be represented within rich-text limits; no delivery attempted' };
     }
   
