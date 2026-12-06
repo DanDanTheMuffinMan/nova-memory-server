@@ -18,6 +18,45 @@ const norm = x => x.replace(/-/g,'').toLowerCase();
 const same = (a,b) => uuid(a) && uuid(b) && norm(a) === norm(b);
 const join = xs => Array.isArray(xs) && xs.every(x=>typeof x?.text?.content==='string')
   ? xs.map(x=>x.text.content).join('') : null;
+// The credential-bearing read-only gate needs no npm packages. Keep the
+// candidate's Axios transport for explicitly authorized write acceptance.
+function readOnlyRequest(opts, get = require('node:https').get) {
+  check(opts.method === 'GET' && opts.data === undefined &&
+    opts.maxRedirects === 0 && opts.proxy === false &&
+    typeof opts.url === 'string' &&
+    opts.url.startsWith(ORIGIN + '/databases/') &&
+    uuid(opts.url.slice((ORIGIN + '/databases/').length)),
+    'READ_ONLY_TRANSPORT_REFUSED');
+  return new Promise((resolve, reject) => {
+    const req = get(opts.url, {
+      headers: opts.headers, agent: false, rejectUnauthorized: true,
+      signal: AbortSignal.timeout(opts.timeout)
+    }, res => {
+      res.on('error', reject);
+      res.on('aborted', () => reject(new StageError('READ_ONLY_RESPONSE_ABORTED')));
+      if (!Number.isInteger(res.statusCode) || res.statusCode < 200 || res.statusCode >= 300) {
+        reject(new StageError('READ_ONLY_HTTP_REFUSED'));
+        res.destroy();
+        return;
+      }
+      const chunks = [];
+      let bytes = 0;
+      res.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 1_000_000) {
+          reject(new StageError('READ_ONLY_RESPONSE_TOO_LARGE'));
+          res.destroy();
+        } else chunks.push(chunk);
+      });
+      res.on('end', () => {
+        try {
+          resolve({status: res.statusCode, data: JSON.parse(Buffer.concat(chunks).toString('utf8'))});
+        } catch (error) { reject(error); }
+      });
+    });
+    req.on('error', reject);
+  });
+}
 async function run({env=process.env, request, pause=()=>new Promise(r=>setTimeout(r,450))}={}) {
   const db=env.NOVA_NOTION_STAGING_DATABASE_ID, token=env.NOVA_NOTION_STAGING_TOKEN;
   const write=env.NOVA_NOTION_STAGING_WRITE==='YES', runId=env.NOVA_NOTION_STAGING_RUN_ID;
@@ -25,7 +64,7 @@ async function run({env=process.env, request, pause=()=>new Promise(r=>setTimeou
   check(!write||/^[a-f0-9]{32}$/.test(runId||''),'EXPLICIT_UNIQUE_RUN_ID_REQUIRED');
   check(![env.NOTION_DATABASE_ID,env.NOTION_MEMORY_DATABASE_ID,env.NOTION_JOURNAL_DATABASE_ID].some(x=>same(x,db)),'OPERATIONAL_DATABASE_REFUSED');
   check(!env.NOTION_TOKEN||token!==env.NOTION_TOKEN,'OPERATIONAL_TOKEN_REFUSED');
-  const transport=request||(opts=>require('axios').request(opts));
+  const transport=request||(write ? (opts=>require('axios').request(opts)) : readOnlyRequest);
   const headers={Authorization:'Bearer '+token,'Notion-Version':VERSION,'Content-Type':'application/json'};
   async function call(method,path,data,signal) {
     await pause();
@@ -117,10 +156,51 @@ async function selfTest() {
   }
   return {stage:'OFFLINE_HARNESS_SELF_TEST_PASS',cases:9,liveNotion:false};
 }
+async function readOnlyTransportSelfTest() {
+  const db='11111111-1111-4111-8111-111111111111';
+  const opts={method:'GET',url:ORIGIN+'/databases/'+db,headers:{Authorization:'Bearer synthetic'},timeout:9000,maxRedirects:0,proxy:false};
+  let calls=0;
+  function fake(status, body) {
+    return (url, options, cb) => {
+      calls++;
+      check(url===opts.url&&options.headers===opts.headers&&options.agent===false&&
+        options.rejectUnauthorized===true&&options.signal instanceof AbortSignal,'NATIVE_OPTIONS_MISMATCH');
+      const {EventEmitter}=require('node:events');
+      const req=new EventEmitter(), res=new EventEmitter();
+      res.statusCode=status;
+      res.destroy=()=>{res.destroyed=true;};
+      queueMicrotask(()=>{
+        cb(res);
+        if(!res.destroyed)res.emit('data',body);
+        if(!res.destroyed)res.emit('end');
+      });
+      return req;
+    };
+  }
+  async function rejects(f, code) {
+    let error;try{await f()}catch(e){error=e}
+    check(error&&(code===undefined||error.message===code),'NATIVE_EXPECTED_'+code);
+  }
+  const ok=await readOnlyRequest(opts,fake(200,Buffer.from('{"object":"database"}')));
+  check(ok.status===200&&ok.data.object==='database','NATIVE_READ_FAILED');
+  await rejects(()=>readOnlyRequest({...opts,method:'POST'},fake(200,Buffer.from('{}'))),'READ_ONLY_TRANSPORT_REFUSED');
+  await rejects(()=>readOnlyRequest({...opts,url:opts.url+'/query'},fake(200,Buffer.from('{}'))),'READ_ONLY_TRANSPORT_REFUSED');
+  await rejects(()=>readOnlyRequest({...opts,url:'https://other.invalid/v1/databases/'+db},fake(200,Buffer.from('{}'))),'READ_ONLY_TRANSPORT_REFUSED');
+  check(calls===1,'NATIVE_UNSAFE_CALL_MADE');
+  await rejects(()=>readOnlyRequest(opts,fake(302,Buffer.from('{}'))),'READ_ONLY_HTTP_REFUSED');
+  await rejects(()=>readOnlyRequest(opts,fake(200,Buffer.alloc(1_000_001))),'READ_ONLY_RESPONSE_TOO_LARGE');
+  await rejects(()=>readOnlyRequest(opts,fake(200,Buffer.from('not json'))));
+  check(calls===4,'NATIVE_CALL_COUNT_MISMATCH');
+  return {stage:'NATIVE_READ_ONLY_TRANSPORT_SELF_TEST_PASS',cases:7,liveNotion:false};
+}
 if(require.main===module){
-  const operation=process.argv.includes('--self-test')?selfTest:run;
+  const operation=process.argv.includes('--self-test')?async()=>{
+    const original=await selfTest();
+    console.log(JSON.stringify(await readOnlyTransportSelfTest()));
+    return original;
+  }:run;
   operation().then(r=>console.log(JSON.stringify(r))).catch(e=>{
     console.error(e instanceof StageError?e.message:'STAGING_ACCEPTANCE_FAILED_OUTCOME_UNKNOWN');process.exitCode=1;
   });
 }
-module.exports={run,selfTest};
+module.exports={run,selfTest,readOnlyTransportSelfTest};

@@ -28,9 +28,9 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node check-notion-staging.js --self-test
-      - name: Install candidate dependencies without integration credentials
+      - name: Verify no installed third-party modules are present
         shell: bash
-        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+        run: test ! -e node_modules
       - name: Execute read-only Notion preflight
         shell: bash
         env:
