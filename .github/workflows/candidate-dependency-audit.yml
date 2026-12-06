@@ -1,0 +1,65 @@
+name: Candidate production dependency audit
+on:
+  push:
+    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/candidate-dependency-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit locked production dependency graph without installing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          node --version
+          npm --version
+          sha256sum package.json package-lock.json
+          set +e
+          npm audit --package-lock-only --omit=dev --ignore-scripts --audit-level=high --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/unova-audit.json"
+          audit_rc=$?
+          set -e
+          git diff --exit-code -- package.json package-lock.json
+          node - "$RUNNER_TEMP/unova-audit.json" "$audit_rc" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const rc = Number(process.argv[3]);
+          const counts = report.metadata?.vulnerabilities;
+          const severities = ['info','low','moderate','high','critical'];
+          if (report.error || report.auditReportVersion !== 2 || !counts ||
+              !severities.every(k => Number.isSafeInteger(counts[k]) && counts[k] >= 0) ||
+              counts.total !== severities.reduce((sum,k) => sum + counts[k],0) ||
+              !report.vulnerabilities || typeof report.vulnerabilities !== 'object') {
+            console.error('AUDIT_RESULT_UNAVAILABLE: invalid or incomplete registry response');
+            process.exit(2);
+          }
+          console.log('AUDIT_COUNTS ' + JSON.stringify(counts));
+          for (const [name,v] of Object.entries(report.vulnerabilities)) {
+            console.log('AUDIT_FINDING ' + JSON.stringify({name,severity:v.severity,
+              direct:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,
+              via:(v.via || []).map(a => typeof a === 'string' ? a :
+                {source:a.source,title:a.title,url:a.url,severity:a.severity})}));
+          }
+          if (counts.high || counts.critical) {
+            console.error('AUDIT_BLOCKED_HIGH_OR_CRITICAL');
+            process.exit(1);
+          }
+          if (rc !== 0) {
+            console.error('AUDIT_RESULT_UNAVAILABLE: unexpected npm exit ' + rc);
+            process.exit(2);
+          }
+          console.log('LOCKED_PRODUCTION_AUDIT_PASS_NO_HIGH_CRITICAL');
+          NODE
