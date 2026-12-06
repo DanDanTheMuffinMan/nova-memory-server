@@ -196,7 +196,13 @@ const createNotionPage = async ({ databaseId, properties }) => {
     throw new NotionLocalPayloadError('Notion request exceeds payload byte limit; no delivery attempted');
   }
   const response = await notion.pages.create(body);
-  return response.id;
+  const pageId = response?.id;
+  // A resolved SDK call is not evidence of delivery without a usable ID.
+  // Treat ambiguous acknowledgements as remote-outcome-unknown; never retry.
+  if (typeof pageId !== 'string' || !pageId.length || pageId.trim() !== pageId) {
+    throw new Error(NOTION_WRITE_FAILURE);
+  }
+  return pageId;
 };
 
 const syncEntryToNotion = async (type, payload) => {

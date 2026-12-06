@@ -102,3 +102,26 @@ test('legacy Notion SDK rejects active mapping collisions and preserves special 
   assert.equal(shared.calls[0].properties.Name.title[0].text.content, payload.topic);
   assert.equal(Object.hasOwn(shared.calls[0].properties, 'Topic'), false);
 });
+
+test('legacy Notion SDK refuses ambiguous acknowledgements for memory and journal', async () => {
+  const config = { titleProperty: 'Name', memoryTopicProperty: 'Topic',
+    memoryValueProperty: 'Value', journalContentProperty: 'Content',
+    userIdProperty: 'UserId', createdAtProperty: 'CreatedAt',
+    memoryDatabaseId: 'memory', journalDatabaseId: 'journal' };
+  const payload = { userId: 'u', topic: 'topic', title: 'title', value: 'value',
+    content: 'content', createdAt: '2026-12-06T11:00:00Z' };
+  for (const type of ['memory', 'journal']) {
+    for (const response of [null, undefined, {}, { id: null }, { id: '' },
+      { id: ' ' }, { id: ' padded ' }, { id: 42 }, { id: {} }, { id: 'valid-page' }]) {
+      let calls = 0;
+      const sync = build(config, { pages: { create: async () => {
+        calls++; return response;
+      } } }, 'remote outcome unknown', notionTextChunks, NOTION_MAX_REQUEST_BYTES, Buffer);
+      const expected = response?.id === 'valid-page'
+        ? { synced: true, pageId: 'valid-page' }
+        : { synced: false, error: 'remote outcome unknown' };
+      assert.deepEqual(await sync(type, payload), expected);
+      assert.equal(calls, 1);
+    }
+  }
+});
