@@ -83,6 +83,32 @@ async function main() {
       upstream.setTimeout(5000, () => upstream.destroy());
       upstream.end();
     });
+    const websocketPath = '/socket.io/?EIO=4&transport=websocket';
+    proxy.on('upgrade', (req, socket) => {
+      socket.on('error', () => socket.destroy());
+      if (req.url !== websocketPath) { socket.destroy(); return; }
+      const auth = req.headers.authorization;
+      trace.push([req.url, !auth ? 'anonymous' : auth === 'Bearer ' + key ? 'valid' : 'wrong']);
+      const upstream = http.request({ hostname: '127.0.0.1', port: backendPort,
+        path: req.url, method: 'GET', headers: req.headers }, reply => {
+        const chunks = [];
+        reply.on('data', chunk => chunks.push(chunk));
+        reply.on('error', () => socket.destroy());
+        reply.on('end', () => {
+          const body = Buffer.concat(chunks);
+          socket.end(Buffer.concat([Buffer.from('HTTP/1.1 ' + reply.statusCode + ' ' +
+            http.STATUS_CODES[reply.statusCode] + '\r\nConnection: close\r\nContent-Length: ' +
+            body.length + '\r\n\r\n'), body]));
+        });
+      });
+      upstream.on('upgrade', (_reply, peer) => {
+        peer.destroy();
+        socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+      });
+      upstream.on('error', () => socket.destroy());
+      upstream.setTimeout(5000, () => upstream.destroy());
+      upstream.end();
+    });
     const port = await listen(proxy);
     const origin = 'https://127.0.0.1:' + port;
     backend = spawn(process.execPath, ['index.js'], {
@@ -106,12 +132,13 @@ async function main() {
     const result = await cli(true);
     assert.ok(!result.stdout.includes(key) && !result.stderr.includes(key), 'Gate disclosed disposable key');
     assert.deepEqual(JSON.parse(result.stdout), { schema: 'pass', buildIdentity: 'matched', anonymous: 'denied', wrongKey: 'denied',
-      stagingKey: 'admitted', notionConfigured: false, memoryDatabaseConfigured: false, journalDatabaseConfigured: false, pollingTransport: 'denied' });
+      stagingKey: 'admitted', notionConfigured: false, memoryDatabaseConfigured: false, journalDatabaseConfigured: false, pollingTransport: 'denied', websocketTransport: 'denied' });
     const expected = [['/openapi.json','anonymous'], ['/notion/status','anonymous'],
-      ['/notion/status','wrong'], ['/notion/status','valid'], [pollingPath,'anonymous'], [pollingPath,'valid']];
+      ['/notion/status','wrong'], ['/notion/status','valid'], [pollingPath,'anonymous'], [pollingPath,'valid'], [websocketPath,'anonymous'], [websocketPath,'valid']];
     assert.deepEqual(trace, expected);
     console.log('PASS: real trusted HTTPS, actual Nova admission and exact read-only request sequence; integrations unconfigured');
     console.log('PASS: external strict staging gate verifies actual HTTPS polling denial with and without staging key');
+    console.log('PASS: external strict staging gate verifies actual HTTPS WebSocket upgrade denial with and without staging key');
     trace.length = 0;
     redirectValid = true;
     await assert.rejects(cli(true), e => e.code === 1 && /Staging-key admission: expected HTTP 200, got 307/.test(e.stderr || '') && !String(e.stderr).includes(key));

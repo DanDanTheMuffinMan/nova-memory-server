@@ -2,6 +2,7 @@
 
 // Read-only gate for an explicitly designated NONPRODUCTION HTTPS origin.
 // Never send credentials until public schema, destination and negative admission pass.
+const https = require('node:https');
 const { randomBytes } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { getOpenApiSpec } = require('./openapi');
@@ -17,7 +18,34 @@ function stagingOrigin(value) {
   return parsed.origin;
 }
 
-async function checkStaging({ origin, key, expectedSha, authOnly = false, request = fetch } = {}) {
+// Real TLS upgrade probe: never follows redirects or exchanges WebSocket frames.
+function probeUpgrade(url, token) {
+  return new Promise((resolve, reject) => {
+    let timer;
+    const req = https.request(url, { method: 'GET', agent: false, rejectUnauthorized: true,
+      headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) } }, res => {
+      const chunks = [];
+      let bytes = 0;
+      res.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 4096) { res.destroy(); req.destroy(); reject(new Error('oversize denial')); }
+        else chunks.push(chunk);
+      });
+      res.on('error', reject);
+      res.on('aborted', () => reject(new Error('aborted denial')));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.once('upgrade', (_res, socket) => { socket.destroy(); resolve({ status: 101, body: '' }); });
+    req.once('error', reject);
+    timer = setTimeout(() => { req.destroy(); reject(new Error('upgrade deadline')); }, 10000);
+    req.once('close', () => clearTimeout(timer));
+    req.end();
+  });
+}
+
+async function checkStaging({ origin, key, expectedSha, authOnly = false, request = fetch, upgradeProbe = probeUpgrade } = {}) {
   const base = stagingOrigin(origin);
   if (typeof expectedSha !== 'string' || !/^[a-f0-9]{40}$/.test(expectedSha)) {
     throw new Error('Set NOVA_STAGING_EXPECTED_SHA to the full reviewed commit SHA');
@@ -93,10 +121,20 @@ async function checkStaging({ origin, key, expectedSha, authOnly = false, reques
       }
     }
   }
+  if (authOnly) {
+    for (const [stage, token] of [['Anonymous WebSocket', undefined], ['Staging-key WebSocket', key]]) {
+      let denial;
+      try { denial = await upgradeProbe(base + '/socket.io/?EIO=4&transport=websocket', token); }
+      catch { throw new Error(stage + ': transport failed'); }
+      if (![400, 403].includes(denial?.status) || denial.body !== 'Authentication-only staging') {
+        throw new Error(stage + ': expected authentication-only WebSocket upgrade denial');
+      }
+    }
+  }
   // Report booleans only. Never output the key, schema, response body or private records.
   return { schema: 'pass', buildIdentity: 'matched', anonymous: 'denied', wrongKey: 'denied', stagingKey: 'admitted',
     notionConfigured: status.configured, memoryDatabaseConfigured: status.databases.memory,
-    journalDatabaseConfigured: status.databases.journal, ...(authOnly ? { pollingTransport: 'denied' } : {}) };
+    journalDatabaseConfigured: status.databases.journal, ...(authOnly ? { pollingTransport: 'denied', websocketTransport: 'denied' } : {}) };
 }
 
 if (require.main === module) {
