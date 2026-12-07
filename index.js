@@ -38,7 +38,12 @@ if (stagingBuild !== undefined && (!/^[a-f0-9]{40}$/.test(stagingBuild) ||
 
 // Configure multer for file uploads
 const storage = multer.memoryStorage();
-const upload = multer({ storage: storage, limits: { fileSize: MEDIA_FILE_LIMIT_BYTES } });
+// Each documented media request has one file and up to three metadata fields.
+// Allow a small compatibility margin, but bound metadata memory independently of file size.
+const upload = multer({ storage, limits: {
+  fileSize: MEDIA_FILE_LIMIT_BYTES, files: 1, fields: 8,
+  fieldSize: 16 * 1024, fieldNameSize: 100, parts: 10
+} });
 
 // Multer's limit errors must not fall through to Express's default 500/HTML handler.
 const boundedUpload = (field) => (req, res, next) => {
@@ -46,6 +51,10 @@ const boundedUpload = (field) => (req, res, next) => {
     if (!error) return next();
     if (error.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ error: 'Media file exceeds 8 MiB limit' });
+    }
+    if (error instanceof multer.MulterError &&
+        ['LIMIT_FIELD_VALUE', 'LIMIT_FIELD_COUNT', 'LIMIT_PART_COUNT'].includes(error.code)) {
+      return res.status(413).json({ error: 'Media upload metadata limit exceeded' });
     }
     if (error instanceof multer.MulterError) {
       return res.status(400).json({ error: 'Invalid media upload' });

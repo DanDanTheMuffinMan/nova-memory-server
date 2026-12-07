@@ -301,6 +301,41 @@ async function main() {
     const media = await (await request('/media?userId=' + user, { headers: auth })).json();
     assert.equal(media.length, 1, 'oversize upload must not persist');
 
+    // A file-size quota alone does not constrain multipart text fields.
+    // Exercise both upload routes, including a file followed by excess metadata.
+    for (const [route, field, mime] of [
+      ['/upload/image', 'image', 'image/png'],
+      ['/upload/audio', 'audio', 'audio/wav']
+    ]) {
+      const make = () => {
+        const form = new FormData();
+        form.append('userId', user);
+        form.append(field, new Blob(['small-media'], { type: mime }), 'small.dat');
+        return form;
+      };
+      const oversizedField = make();
+      oversizedField.append('description', 'x'.repeat(16 * 1024 + 1));
+      await request(route, { method: 'POST', headers: auth, body: oversizedField }, 413);
+      const excessFields = make();
+      for (let i = 0; i < 8; i++) excessFields.append('extra' + i, 'small');
+      await request(route, { method: 'POST', headers: auth, body: excessFields }, 413);
+      const extraFile = make();
+      extraFile.append(field, new Blob(['second'], { type: mime }), 'second.dat');
+      await request(route, { method: 'POST', headers: auth, body: extraFile }, 400);
+    }
+    const unchangedMedia = await (await request('/media?userId=' + user, { headers: auth })).json();
+    assert.equal(unchangedMedia.length, 1, 'metadata or extra-file rejection must not persist');
+    const audio = new FormData();
+    audio.append('userId', user);
+    audio.append('description', 'ordinary audio metadata');
+    audio.append('duration', '2');
+    audio.append('audio', new Blob(['mock-audio'], { type: 'audio/wav' }), 'tiny.wav');
+    const acceptedAudio = await (await request('/upload/audio', { method: 'POST', headers: auth, body: audio })).json();
+    assert.equal(acceptedAudio.mediaId, 1);
+    const audioReadback = await (await request(mediaPath + acceptedAudio.mediaId, { headers: auth })).json();
+    assert.equal(audioReadback.media.data, Buffer.from('mock-audio').toString('base64'));
+    console.log('PASS: multipart metadata and extra-file limits reject without persistence; ordinary audio and image preserved');
+
     const rejected = await socketOutcome(false);
     check(rejected.startsWith('rejected:Unauthorized'), 'Socket.IO unauthenticated connection accepted: ' + rejected);
     const authenticated = await socketOutcome(true);
