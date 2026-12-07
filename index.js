@@ -46,7 +46,28 @@ const upload = multer({ storage, limits: {
 } });
 
 // Multer's limit errors must not fall through to Express's default 500/HTML handler.
+// Reserve capacity before Multer buffers any file. Both media routes share the
+// process-wide limit; retained-media quotas alone cannot bound pending requests.
+const MAX_ACTIVE_MEDIA_UPLOADS = 4;
+let activeMediaUploads = 0;
 const boundedUpload = (field) => (req, res, next) => {
+  if (activeMediaUploads >= MAX_ACTIVE_MEDIA_UPLOADS) {
+    res.set('Retry-After', '1');
+    return res.status(429).json({ error: 'Too many active media uploads; retry later' });
+  }
+  activeMediaUploads++;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activeMediaUploads--;
+    res.removeListener('finish', release);
+    res.removeListener('close', release);
+  };
+  // Keep the reservation through the synchronous storage handler and release
+  // exactly once on success, parsing failure, or disconnected response.
+  res.once('finish', release);
+  res.once('close', release);
   upload.single(field)(req, res, (error) => {
     if (!error) return next();
     if (error.code === 'LIMIT_FILE_SIZE') {

@@ -336,6 +336,65 @@ async function main() {
     assert.equal(audioReadback.media.data, Buffer.from('mock-audio').toString('base64'));
     console.log('PASS: multipart metadata and extra-file limits reject without persistence; ordinary audio and image preserved');
 
+    // Hold four authenticated partial multipart bodies across both routes.
+    // Probes omit the file, so even a probe arriving before saturation cannot persist.
+    const pending = [];
+    const probe = async (route) => {
+      const form = new FormData();
+      form.append('userId', user);
+      const response = await fetch(base + route, {
+        method: 'POST', headers: auth, body: form, signal: AbortSignal.timeout(8000)
+      });
+      const result = { status: response.status, retry: response.headers.get('retry-after') };
+      await response.arrayBuffer();
+      return result;
+    };
+    const awaitProbe = async (route, expected) => {
+      const deadline = Date.now() + 5000;
+      do {
+        const result = await probe(route);
+        if (result.status === expected) return result;
+        assert.ok([400, 429].includes(result.status), 'unexpected upload probe status');
+        await new Promise(resolve => setTimeout(resolve, 30));
+      } while (Date.now() < deadline);
+      throw new Error('upload admission did not reach ' + expected);
+    };
+    try {
+      for (let i = 0; i < 4; i++) {
+        const field = i % 2 ? 'audio' : 'image';
+        const partial = '--nova-held\r\nContent-Disposition: form-data; name="' + field +
+          '"; filename="held.dat"\r\nContent-Type: application/octet-stream\r\n\r\npartial';
+        const held = http.request(base + '/upload/' + field, {
+          method: 'POST',
+          headers: { ...auth, 'Content-Type': 'multipart/form-data; boundary=nova-held' }
+        }, response => response.resume());
+        held.on('error', () => {}); // intentional abort below
+        pending.push(held);
+        held.write(partial);
+      }
+      const saturated = await awaitProbe('/upload/image', 429);
+      assert.equal(saturated.retry, '1');
+      assert.equal((await probe('/upload/audio')).status, 429);
+      // A disconnected request frees one slot, without persisting its partial file.
+      pending[0].destroy();
+      await awaitProbe('/upload/audio', 400);
+      // Finish a second incomplete request normally: malformed/missing userId
+      // must also release its slot. The request contains no valid userId.
+      pending[1].end('\r\n--nova-held--\r\n');
+      await awaitProbe('/upload/image', 400);
+    } finally {
+      for (const held of pending) held.destroy();
+    }
+    await awaitProbe('/upload/image', 400);
+    const afterHeld = await (await request('/media?userId=' + user, { headers: auth })).json();
+    assert.equal(afterHeld.length, 2, 'partial uploads and probes must not persist');
+    const recovered = new FormData();
+    recovered.append('userId', user);
+    recovered.append('image', new Blob(['after-abort'], { type: 'image/png' }), 'after.png');
+    const recovery = await (await request('/upload/image', { method: 'POST', headers: auth, body: recovered })).json();
+    assert.equal(recovery.mediaId, 2);
+    console.log('PASS: shared media upload concurrency limit rejects excess requests and recovers after abort');
+
     const rejected = await socketOutcome(false);
     check(rejected.startsWith('rejected:Unauthorized'), 'Socket.IO unauthenticated connection accepted: ' + rejected);
     const authenticated = await socketOutcome(true);
