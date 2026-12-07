@@ -67,6 +67,36 @@ test('authenticated journal bridge uses its Notion database and replays one deli
     await denied.text();
 
     const auth = { Authorization: 'Bearer ' + key };
+    // Malformed/oversized JSON must be refused at admission, not by the parser.
+    for (const body of ['{', JSON.stringify({ value: 'x'.repeat(105000) })]) {
+      for (const headers of [{}, { Authorization: 'Bearer wrong' }]) {
+        const refused = await fetch(base + '/bridge/entry', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+          body, signal: AbortSignal.timeout(5000)
+        });
+        assert.equal(refused.status, 401);
+        assert.deepEqual(await refused.json(), { error: 'Unauthorized' });
+      }
+    }
+    // The same malformed body remains invalid for a correctly authenticated caller.
+    const malformed = await fetch(base + '/bridge/entry', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...auth },
+      body: '{', signal: AbortSignal.timeout(5000)
+    });
+    assert.equal(malformed.status, 400);
+    await malformed.text();
+    // A public metadata GET must not parse an irrelevant JSON body.
+    const { request } = require('node:http');
+    const metadata = await new Promise((resolve, reject) => {
+      const req = request(base + '/openapi.json', {
+        method: 'GET', headers: { 'Content-Type': 'application/json', 'Content-Length': '1' }
+      }, res => { res.resume(); res.once('end', () => resolve(res.statusCode)); });
+      req.setTimeout(5000, () => req.destroy(new Error('metadata timeout')));
+      req.once('error', reject);
+      req.end('{');
+    });
+    assert.equal(metadata, 200);
+    console.log('PASS: REST admission precedes JSON parsing; public metadata ignores request bodies');
     const first = await send(auth);
     assert.equal(first.status, 200);
     const result = await first.json();

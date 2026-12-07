@@ -234,6 +234,14 @@ async function launcherBoundary() {
       assert.equal(reply.status, 403, method + ' ' + route);
       assert.deepEqual(await reply.json(), { error: 'Authentication-only staging' });
     }
+    // Even a valid staging key cannot reach JSON parsing on a denied write.
+    const malformedWrite = await fetch(base + '/bridge/entry', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: '{', redirect: 'manual', signal: AbortSignal.timeout(6000)
+    });
+    assert.equal(malformedWrite.status, 403);
+    assert.deepEqual(await malformedWrite.json(), { error: 'Authentication-only staging' });
+    console.log('PASS: staging capability denial precedes JSON parsing');
     for (const transport of ['polling','websocket']) {
       await new Promise((resolve, reject) => {
         const socket = io(base, { transports: [transport], auth: { token: key },

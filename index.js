@@ -50,13 +50,20 @@ const boundedUpload = (field) => (req, res, next) => {
 };
 
 app.use(cors());
-app.use(express.json());
 
 // Require a dedicated secret for every memory, capture, and control operation.
 // Keep only GET / and GET /openapi.json unauthenticated.
 const apiSecurity = createApiSecurity();
 app.use(apiSecurity.http);
 io.use(apiSecurity.socket);
+
+// Authenticate and enforce staging capabilities before reading or inflating JSON.
+// Read-only routes use query parameters, not request bodies; never parse public GET bodies.
+const parseJson = express.json();
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  return parseJson(req, res, next);
+});
 if (!apiSecurity.configured) {
   console.warn('NOVA_MEMORY_API_KEY missing or too short; protected APIs and screen streams are disabled');
 }
