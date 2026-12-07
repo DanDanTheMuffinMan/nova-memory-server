@@ -52,6 +52,7 @@ async function main() {
     const trace = [];
     let trapHits = 0;
     let redirectValid = false;
+    const pollingPath = '/socket.io/?EIO=4&transport=polling';
     proxy = https.createServer({ key: await fs.readFile(privateKey), cert: await fs.readFile(cert) }, (req, res) => {
       const auth = req.headers.authorization;
       const kind = !auth ? 'anonymous' : auth === 'Bearer ' + key ? 'valid' : 'wrong';
@@ -61,7 +62,7 @@ async function main() {
         return;
       }
       // Strictly read-only frontend; no bridge, control, capture or WebSocket access.
-      if (req.method !== 'GET' || !['/openapi.json', '/notion/status'].includes(req.url)) {
+      if (req.method !== 'GET' || !['/openapi.json', '/notion/status', pollingPath].includes(req.url)) {
         res.writeHead(403).end();
         return;
       }
@@ -86,11 +87,11 @@ async function main() {
     const origin = 'https://127.0.0.1:' + port;
     backend = spawn(process.execPath, ['index.js'], {
       env: { ...env, PORT: '0', NOVA_MEMORY_HOST: '127.0.0.1',
-        NOVA_MEMORY_PUBLIC_ORIGIN: origin, NOVA_MEMORY_API_KEY: key, NOVA_STAGING_BUILD_SHA: build },
+        NOVA_MEMORY_PUBLIC_ORIGIN: origin, NOVA_MEMORY_API_KEY: key, NOVA_STAGING_BUILD_SHA: build, NOVA_STAGING_AUTH_ONLY: '1' },
       stdio: ['ignore', 'pipe', 'ignore']
     });
     backendPort = await waitForLoopbackPort(backend);
-    const gateEnv = { ...env, NOVA_STAGING_ORIGIN: origin, NOVA_MEMORY_API_KEY: key, NOVA_STAGING_EXPECTED_SHA: build };
+    const gateEnv = { ...env, NOVA_STAGING_ORIGIN: origin, NOVA_MEMORY_API_KEY: key, NOVA_STAGING_EXPECTED_SHA: build, NOVA_STAGING_AUTH_ONLY: '1' };
     const cli = (trusted, expectedBuild = build) => run(process.execPath, ['check-staging.js'], {
       env: { ...gateEnv, NOVA_STAGING_EXPECTED_SHA: expectedBuild, ...(trusted ? { NODE_EXTRA_CA_CERTS: cert } : {}) }, timeout: 45000
     });
@@ -105,15 +106,16 @@ async function main() {
     const result = await cli(true);
     assert.ok(!result.stdout.includes(key) && !result.stderr.includes(key), 'Gate disclosed disposable key');
     assert.deepEqual(JSON.parse(result.stdout), { schema: 'pass', buildIdentity: 'matched', anonymous: 'denied', wrongKey: 'denied',
-      stagingKey: 'admitted', notionConfigured: false, memoryDatabaseConfigured: false, journalDatabaseConfigured: false });
+      stagingKey: 'admitted', notionConfigured: false, memoryDatabaseConfigured: false, journalDatabaseConfigured: false, pollingTransport: 'denied' });
     const expected = [['/openapi.json','anonymous'], ['/notion/status','anonymous'],
-      ['/notion/status','wrong'], ['/notion/status','valid']];
+      ['/notion/status','wrong'], ['/notion/status','valid'], [pollingPath,'anonymous'], [pollingPath,'valid']];
     assert.deepEqual(trace, expected);
     console.log('PASS: real trusted HTTPS, actual Nova admission and exact read-only request sequence; integrations unconfigured');
+    console.log('PASS: external strict staging gate verifies actual HTTPS polling denial with and without staging key');
     trace.length = 0;
     redirectValid = true;
     await assert.rejects(cli(true), e => e.code === 1 && /Staging-key admission: expected HTTP 200, got 307/.test(e.stderr || '') && !String(e.stderr).includes(key));
-    assert.deepEqual(trace, expected);
+    assert.deepEqual(trace, expected.slice(0, 4));
     assert.equal(trapHits, 0);
     console.log('PASS: actual HTTPS 307 refused, no redirected credential delivery');
   } finally {

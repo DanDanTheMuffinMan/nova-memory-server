@@ -81,10 +81,22 @@ async function checkStaging({ origin, key, expectedSha, authOnly = false, reques
   if (authOnly && (status.configured || status.databases.memory || status.databases.journal)) {
     throw new Error('Notion status: authentication-only staging must have no integration configuration');
   }
+  // Verify the deployed Engine.IO boundary itself. A restricted OpenAPI schema
+  // and successful REST authentication do not establish transport isolation.
+  if (authOnly) {
+    const pollingPath = '/socket.io/?EIO=4&transport=polling';
+    for (const [stage, token] of [['Anonymous polling', undefined], ['Staging-key polling', key]]) {
+      const denial = await get(pollingPath, stage, token);
+      if (denial.status !== 403) throw new Error(stage + ': expected HTTP 403, got ' + denial.status);
+      if (!isDeepStrictEqual(await json(denial, stage), { code: 4, message: 'Authentication-only staging' })) {
+        throw new Error(stage + ': expected authentication-only Engine.IO denial');
+      }
+    }
+  }
   // Report booleans only. Never output the key, schema, response body or private records.
   return { schema: 'pass', buildIdentity: 'matched', anonymous: 'denied', wrongKey: 'denied', stagingKey: 'admitted',
     notionConfigured: status.configured, memoryDatabaseConfigured: status.databases.memory,
-    journalDatabaseConfigured: status.databases.journal };
+    journalDatabaseConfigured: status.databases.journal, ...(authOnly ? { pollingTransport: 'denied' } : {}) };
 }
 
 if (require.main === module) {

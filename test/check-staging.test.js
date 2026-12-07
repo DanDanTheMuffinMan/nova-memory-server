@@ -12,7 +12,9 @@ const response = (status, body, build = expectedSha) => ({ status,
 function fixture(overrides = {}) {
   const calls = [];
   const replies = [response(200, getOpenApiSpec(origin)), response(401),
-    response(401), response(200, { configured: true, databases: { memory: true, journal: true } })];
+    response(401), response(200, { configured: true, databases: { memory: true, journal: true } }),
+    response(403, { code: 4, message: 'Authentication-only staging' }),
+    response(403, { code: 4, message: 'Authentication-only staging' })];
   const request = async (url, options) => {
     calls.push({ url, options });
     const i = calls.length - 1;
@@ -116,7 +118,12 @@ test('auth-only schema exposes exactly the read-only status operation and inheri
     3: response(200, { configured: false, databases: { memory: false, journal: false } }) });
   const result = await checkStaging({ origin, key, expectedSha, authOnly: true, request });
   assert.equal(result.stagingKey, 'admitted');
-  assert.equal(calls.length, 4);
+  assert.equal(result.pollingTransport, 'denied');
+  assert.equal(calls.length, 6);
+  assert.deepEqual(calls.slice(4).map(c => c.url), Array(2).fill(origin + '/socket.io/?EIO=4&transport=polling'));
+  assert.equal(calls[4].options.headers.Authorization, undefined);
+  assert.equal(calls[5].options.headers.Authorization, 'Bearer ' + key);
+  assert.ok(calls.slice(4).every(c => c.options.method === 'GET' && c.options.redirect === 'manual'));
 });
 
 test('auth-only gate rejects broad schema before any bearer and fails on any configured integration', async () => {
@@ -166,5 +173,27 @@ test('auth-only exact contract accepts different JSON object key ordering', asyn
     3: response(200, { configured: false, databases: { memory: false, journal: false } }) });
   const result = await checkStaging({ origin, key, expectedSha, authOnly: true, request });
   assert.equal(result.stagingKey, 'admitted');
-  assert.equal(calls.length, 4);
+  assert.equal(result.pollingTransport, 'denied');
+  assert.equal(calls.length, 6);
+  assert.deepEqual(calls.slice(4).map(c => c.url), Array(2).fill(origin + '/socket.io/?EIO=4&transport=polling'));
+  assert.equal(calls[4].options.headers.Authorization, undefined);
+  assert.equal(calls[5].options.headers.Authorization, 'Bearer ' + key);
+  assert.ok(calls.slice(4).every(c => c.options.method === 'GET' && c.options.redirect === 'manual'));
+});
+
+test('auth-only gate rejects admitted polling, redirect or generic proxy denial', async () => {
+  for (const slot of [4, 5]) {
+    for (const reply of [response(200, { sid: 'synthetic-session' }), response(307),
+      response(403, { error: 'generic proxy refusal' }), response(403, { code: 4, message: key })]) {
+      const { calls, request } = fixture({ 0: response(200, getOpenApiSpec(origin, true)),
+        3: response(200, { configured: false, databases: { memory: false, journal: false } }),
+        [slot]: reply });
+      await assert.rejects(checkStaging({ origin, key, expectedSha, authOnly: true, request }), error => {
+        assert.match(error.message, /polling/);
+        assert.ok(!error.message.includes(key));
+        return true;
+      });
+      assert.equal(calls.length, slot + 1);
+    }
+  }
 });
