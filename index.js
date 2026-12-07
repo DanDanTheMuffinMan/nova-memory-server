@@ -15,6 +15,11 @@ const { getOpenApiSpec, parsePublicOrigin } = require('./openapi');
 const app = express();
 const server = http.createServer(app);
 const io = socketIO(server, {
+  // Authentication-only staging never needs an Engine.IO session. Refuse the
+  // transport handshake before allocating a polling SID or upgrading a socket.
+  ...(process.env.NOVA_STAGING_AUTH_ONLY === '1' ? {
+    allowRequest: (_req, callback) => callback('Authentication-only staging', false)
+  } : {}),
   cors: {
     origin: "*",
     methods: ["GET", "POST"]

@@ -242,6 +242,37 @@ async function launcherBoundary() {
     assert.equal(malformedWrite.status, 403);
     assert.deepEqual(await malformedWrite.json(), { error: 'Authentication-only staging' });
     console.log('PASS: staging capability denial precedes JSON parsing');
+    // Prove that staging rejects the transport itself, even if a client never
+    // sends a Socket.IO namespace CONNECT packet. No polling SID may be issued.
+    const polling = await request('/socket.io/?EIO=4&transport=polling', 'GET', key);
+    assert.equal(polling.status, 403);
+    assert.deepEqual(await polling.json(), { code: 4, message: 'Authentication-only staging' });
+    // A real upgrade request must receive a refusal rather than HTTP 101.
+    await new Promise((resolve, reject) => {
+      const req = http.request(base + '/socket.io/?EIO=4&transport=websocket', {
+        headers: { Connection: 'Upgrade', Upgrade: 'websocket',
+          'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+          Authorization: 'Bearer ' + key }
+      }, reply => {
+        let body = '';
+        reply.setEncoding('utf8');
+        reply.on('data', chunk => { body += chunk; });
+        reply.on('error', reject);
+        reply.on('end', () => {
+          try {
+            assert.ok([400, 403].includes(reply.statusCode), 'Unexpected upgrade status');
+            assert.match(body, /Authentication-only staging/);
+            resolve();
+          } catch (error) { reject(error); }
+        });
+      });
+      req.once('upgrade', (_reply, socket) => {
+        socket.destroy(); reject(new Error('Staging transport unexpectedly upgraded'));
+      });
+      req.once('error', reject);
+      req.setTimeout(5000, () => req.destroy(new Error('Staging upgrade timed out')));
+      req.end();
+    });
     for (const transport of ['polling','websocket']) {
       await new Promise((resolve, reject) => {
         const socket = io(base, { transports: [transport], auth: { token: key },
@@ -252,11 +283,11 @@ async function launcherBoundary() {
           if (error) reject(error); else resolve();
         }
         socket.once('connect', () => finish(new Error('Staging socket admitted')));
-        socket.once('connect_error', error => finish(error.message === 'Authentication-only staging'
-          ? null : new Error('Unexpected staging socket denial')));
+        socket.once('connect_error', () => finish());
       });
     }
-    console.log('PASS: actual Render launcher/backend: matching build, isolated Notion status, 17 REST capability denials and polling/websocket namespace denials');
+    console.log('PASS: authentication-only staging denies Engine.IO polling and WebSocket before session admission');
+    console.log('PASS: actual Render launcher/backend: matching build, isolated Notion status, 17 REST capability denials and polling/websocket transport denials');
   } finally { await stop(); }
 }
 
