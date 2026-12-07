@@ -33,7 +33,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund
+          node -e "require.resolve('@nut-tree-fork/nut-js'); require.resolve('screenshot-desktop')"
           node --test test/bridge-notion-http.cjs
           node test/bridge-idempotency-http.cjs
           node test/user-id-http-smoke.cjs

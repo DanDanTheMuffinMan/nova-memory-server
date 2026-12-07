@@ -33,7 +33,38 @@ jobs:
           git rev-parse HEAD
           node --version
           npm --version
-          NODE_ENV=production npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          NODE_ENV=production npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+          git diff --exit-code -- package.json package-lock.json
+      - name: Verify installed headless dependency isolation and audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const lock = require('./package-lock.json');
+          const omitted = ['@nut-tree-fork/nut-js', '@nut-tree-fork/provider-interfaces',
+            '@nut-tree-fork/shared', '@jimp/core', '@jimp/custom', 'jimp', 'file-type', 'screenshot-desktop'];
+          for (const name of omitted) {
+            assert.equal(lock.packages['node_modules/' + name]?.optional, true, name);
+            assert.equal(fs.existsSync('node_modules/' + name), false, name + ' installed unexpectedly');
+            assert.throws(() => require.resolve(name), {code:'MODULE_NOT_FOUND'});
+          }
+          console.log('HEADLESS_DESKTOP_CHAIN_ABSENT ' + omitted.length);
+          NODE
+          npm audit --omit=dev --omit=optional --ignore-scripts --audit-level=moderate --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/unova-headless-audit.json"
+          node - "$RUNNER_TEMP/unova-headless-audit.json" <<'NODE'
+          const assert = require('node:assert/strict');
+          const report = JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8'));
+          assert.equal(report.auditReportVersion, 2);
+          assert.equal(report.error, undefined);
+          const counts = report.metadata.vulnerabilities;
+          assert.ok(['info','low','moderate','high','critical','total'].every(k => Number.isSafeInteger(counts[k]) && counts[k] >= 0));
+          assert.equal(counts.total, counts.info + counts.low + counts.moderate + counts.high + counts.critical);
+          assert.equal(counts.moderate + counts.high + counts.critical, 0);
+          console.log('HEADLESS_AUDIT_COUNTS ' + JSON.stringify(counts));
+          console.log('HEADLESS_DEPENDENCY_ISOLATION_PASS');
+          NODE
           git diff --exit-code -- package.json package-lock.json
       - name: Verify actual npm start with synthetic read-only admission
         shell: bash
