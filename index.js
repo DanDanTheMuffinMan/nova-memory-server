@@ -2,25 +2,121 @@ const express = require('express');
 const cors = require('cors');
 const http = require('http');
 const socketIO = require('socket.io');
+const { createScreenStream } = require('./screen-stream');
 const multer = require('multer');
+const { MEDIA_FILE_LIMIT_BYTES, canAcceptMedia } = require('./media-limits');
 const { Client: NotionClient } = require('@notionhq/client');
+const { isValidUserId } = require('./user-id');
+const { createApiSecurity } = require('./api-security');
+const { createBridgeIntegrations, notionTextChunks, NOTION_MAX_REQUEST_BYTES } = require('./bridge-integrations');
+const { createBridgeIdempotency, BridgeIdempotencyError } = require('./bridge-idempotency');
+const { getOpenApiSpec, parsePublicOrigin } = require('./openapi');
 
 const app = express();
 const server = http.createServer(app);
 const io = socketIO(server, {
+  // Authentication-only staging never needs an Engine.IO session. Refuse the
+  // transport handshake before allocating a polling SID or upgrading a socket.
+  ...(process.env.NOVA_STAGING_AUTH_ONLY === '1' ? {
+    allowRequest: (_req, callback) => callback('Authentication-only staging', false)
+  } : {}),
   cors: {
     origin: "*",
     methods: ["GET", "POST"]
   }
 });
 const port = process.env.PORT || 3000;
+const bindHost = process.env.NOVA_MEMORY_HOST || undefined;
+const publicOrigin = parsePublicOrigin(process.env.NOVA_MEMORY_PUBLIC_ORIGIN);
+// Explicit staging opt-in; never infer staging merely from a hostname.
+const stagingBuild = process.env.NOVA_STAGING_BUILD_SHA;
+const renderBuild = process.env.RENDER_GIT_COMMIT;
+if (stagingBuild !== undefined && (!/^[a-f0-9]{40}$/.test(stagingBuild) ||
+    (renderBuild !== undefined && renderBuild !== stagingBuild))) {
+  throw new Error('Invalid staging build identity or mismatch with Render checkout');
+}
 
 // Configure multer for file uploads
 const storage = multer.memoryStorage();
-const upload = multer({ storage: storage });
+// Each documented media request has one file and up to three metadata fields.
+// Allow a small compatibility margin, but bound metadata memory independently of file size.
+const upload = multer({ storage, limits: {
+  fileSize: MEDIA_FILE_LIMIT_BYTES, files: 1, fields: 8,
+  fieldSize: 16 * 1024, fieldNameSize: 100, parts: 10
+} });
+
+// Multer's limit errors must not fall through to Express's default 500/HTML handler.
+// Reserve capacity before Multer buffers any file. Both media routes share the
+// process-wide limit; retained-media quotas alone cannot bound pending requests.
+const MAX_ACTIVE_MEDIA_UPLOADS = 4;
+// Absolute deadline, not an idle timeout: trickled bytes cannot extend a slot.
+const MEDIA_UPLOAD_DEADLINE_MS = Number(process.env.NOVA_MEDIA_UPLOAD_DEADLINE_MS ?? 60000);
+if (!Number.isSafeInteger(MEDIA_UPLOAD_DEADLINE_MS) || MEDIA_UPLOAD_DEADLINE_MS < 1000 || MEDIA_UPLOAD_DEADLINE_MS > 120000) {
+  throw new Error('NOVA_MEDIA_UPLOAD_DEADLINE_MS must be an integer from 1000 to 120000');
+}
+let activeMediaUploads = 0;
+const boundedUpload = (field) => (req, res, next) => {
+  if (activeMediaUploads >= MAX_ACTIVE_MEDIA_UPLOADS) {
+    res.set('Retry-After', '1');
+    return res.status(429).json({ error: 'Too many active media uploads; retry later' });
+  }
+  activeMediaUploads++;
+  let released = false;
+  let expired = false;
+  const deadline = setTimeout(() => {
+    expired = true;
+    // Abort the incomplete transport rather than just returning an HTTP error
+    // while the parser continues reading and holding resources.
+    req.destroy();
+  }, MEDIA_UPLOAD_DEADLINE_MS);
+  deadline.unref();
+  const release = () => {
+    if (released) return;
+    released = true;
+    clearTimeout(deadline);
+    activeMediaUploads--;
+    res.removeListener('finish', release);
+    res.removeListener('close', release);
+  };
+  // Keep the reservation through the synchronous storage handler and release
+  // exactly once on success, parsing failure, or disconnected response.
+  res.once('finish', release);
+  res.once('close', release);
+  upload.single(field)(req, res, (error) => {
+    if (expired || released || res.destroyed) return;
+    if (!error) return next();
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: 'Media file exceeds 8 MiB limit' });
+    }
+    if (error instanceof multer.MulterError &&
+        ['LIMIT_FIELD_VALUE', 'LIMIT_FIELD_COUNT', 'LIMIT_PART_COUNT'].includes(error.code)) {
+      return res.status(413).json({ error: 'Media upload metadata limit exceeded' });
+    }
+    if (error instanceof multer.MulterError) {
+      return res.status(400).json({ error: 'Invalid media upload' });
+    }
+    return next(error);
+  });
+};
 
 app.use(cors());
-app.use(express.json());
+
+// Require a dedicated secret for every memory, capture, and control operation.
+// Keep only GET / and GET /openapi.json unauthenticated.
+const apiSecurity = createApiSecurity();
+app.use(apiSecurity.http);
+io.use(apiSecurity.socket);
+
+// Authenticate and enforce staging capabilities before reading or inflating JSON.
+// Read-only routes use query parameters, not request bodies; never parse public GET bodies.
+const parseJson = express.json();
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  return parseJson(req, res, next);
+});
+if (!apiSecurity.configured) {
+  console.warn('NOVA_MEMORY_API_KEY missing or too short; protected APIs and screen streams are disabled');
+}
 
 // Check if display is available and load peripheral control libraries conditionally
 let peripheralControlAvailable = false;
@@ -51,9 +147,12 @@ if (hasDisplay) {
 }
 
 // In-memory data store
-const memoryStore = {};
-const journalStore = {};
-const mediaStore = {}; // Store uploaded media references
+// Use null-prototype maps: userId is caller-controlled and may equal '__proto__',
+// 'constructor', or other inherited Object property names.
+const memoryStore = Object.create(null);
+const journalStore = Object.create(null);
+const mediaStore = Object.create(null); // Keep user IDs isolated from Object.prototype
+const bridgeIdempotency = createBridgeIdempotency();
 
 const notionConfig = {
   token: process.env.NOTION_TOKEN,
@@ -66,7 +165,12 @@ const notionConfig = {
   userIdProperty: process.env.NOTION_USER_ID_PROPERTY || 'UserId',
   createdAtProperty: process.env.NOTION_CREATED_AT_PROPERTY || 'CreatedAt'
 };
-const notion = notionConfig.token ? new NotionClient({ auth: notionConfig.token }) : null;
+// The SDK's diagnostic logger can include upstream error messages and bodies.
+const notion = notionConfig.token ? new NotionClient({
+  auth: notionConfig.token,
+  logger: () => {}
+}) : null;
+const NOTION_WRITE_FAILURE = 'Notion delivery failed; remote outcome unknown';
 
 const canSyncToNotion = (type) => {
   if (!notion) return false;
@@ -75,72 +179,68 @@ const canSyncToNotion = (type) => {
   return false;
 };
 
-const NOTION_RICH_TEXT_MAX_LENGTH = 2000;
-
+class NotionLocalPayloadError extends Error {}
 const buildRichTextContentArray = (value) => {
-  if (value === undefined || value === null || value === '') {
-    return [{ text: { content: '' } }];
+  try {
+    return notionTextChunks(value == null ? '' : String(value))
+      .map(content => ({ text: { content } }));
+  } catch {
+    throw new NotionLocalPayloadError('Notion text cannot be represented within rich-text limits; no delivery attempted');
   }
-  
-  const text = String(value);
-  if (text.length <= NOTION_RICH_TEXT_MAX_LENGTH) {
-    return [{ text: { content: text } }];
-  }
+};
+const notionWriteError = error => error instanceof NotionLocalPayloadError
+  ? error.message : NOTION_WRITE_FAILURE;
 
-  const chunks = [];
-  for (let i = 0; i < text.length; i += NOTION_RICH_TEXT_MAX_LENGTH) {
-    chunks.push({
-      text: { content: text.slice(i, i + NOTION_RICH_TEXT_MAX_LENGTH) }
-    });
+// Refuse lossy active property mappings before creating a remote page.
+// Define own data properties so special names cannot invoke prototype setters.
+const addNotionProperty = (properties, name, value) => {
+  if (typeof name !== 'string' || !name.trim() || Object.hasOwn(properties, name)) {
+    throw new NotionLocalPayloadError('Notion property mapping invalid or overlapping; no delivery attempted');
   }
-  return chunks;
+  Object.defineProperty(properties, name, {
+    value, enumerable: true, configurable: true, writable: true
+  });
 };
 
 const setRichTextProperty = (properties, name, value) => {
   if (!name || value === undefined || value === null || value === '') return;
-  properties[name] = {
+  addNotionProperty(properties, name, {
     rich_text: buildRichTextContentArray(value)
-  };
+  });
 };
 
 const setDateProperty = (properties, name, value) => {
   if (!name || !value) return;
-  properties[name] = {
+  addNotionProperty(properties, name, {
     date: { start: value }
-  };
+  });
 };
 
 const buildMemoryNotionProperties = ({ userId, topic, value, createdAt }) => {
-  const properties = {
-    [notionConfig.titleProperty]: {
-      title: [{ text: { content: topic || 'Memory' } }]
-    }
-  };
+  const properties = {};
+  addNotionProperty(properties, notionConfig.titleProperty, {
+    title: buildRichTextContentArray(topic || 'Memory')
+  });
 
-  // Only set topic property if it's different from title property to avoid duplication
-  if (notionConfig.memoryTopicProperty && 
-      notionConfig.titleProperty &&
+  // The same topic is intentionally represented by the title when configured so.
+  if (notionConfig.memoryTopicProperty &&
       notionConfig.memoryTopicProperty !== notionConfig.titleProperty) {
     setRichTextProperty(properties, notionConfig.memoryTopicProperty, topic);
   }
   setRichTextProperty(properties, notionConfig.memoryValueProperty, value);
   setRichTextProperty(properties, notionConfig.userIdProperty, userId);
   setDateProperty(properties, notionConfig.createdAtProperty, createdAt);
-
   return properties;
 };
 
 const buildJournalNotionProperties = ({ userId, title, content, createdAt }) => {
-  const properties = {
-    [notionConfig.titleProperty]: {
-      title: [{ text: { content: title || 'Journal Entry' } }]
-    }
-  };
-
+  const properties = {};
+  addNotionProperty(properties, notionConfig.titleProperty, {
+    title: buildRichTextContentArray(title || 'Journal Entry')
+  });
   setRichTextProperty(properties, notionConfig.journalContentProperty, content);
   setRichTextProperty(properties, notionConfig.userIdProperty, userId);
   setDateProperty(properties, notionConfig.createdAtProperty, createdAt);
-
   return properties;
 };
 
@@ -148,11 +248,18 @@ const createNotionPage = async ({ databaseId, properties }) => {
   if (!notion) {
     throw new Error('Notion client is not initialized. Please check NOTION_TOKEN configuration.');
   }
-  const response = await notion.pages.create({
-    parent: { database_id: databaseId },
-    properties
-  });
-  return response.id;
+  const body = { parent: { database_id: databaseId }, properties };
+  if (Buffer.byteLength(JSON.stringify(body), 'utf8') > NOTION_MAX_REQUEST_BYTES) {
+    throw new NotionLocalPayloadError('Notion request exceeds payload byte limit; no delivery attempted');
+  }
+  const response = await notion.pages.create(body);
+  const pageId = response?.id;
+  // A resolved SDK call is not evidence of delivery without a usable ID.
+  // Treat ambiguous acknowledgements as remote-outcome-unknown; never retry.
+  if (typeof pageId !== 'string' || !pageId.length || pageId.trim() !== pageId) {
+    throw new Error(NOTION_WRITE_FAILURE);
+  }
+  return pageId;
 };
 
 const syncEntryToNotion = async (type, payload) => {
@@ -170,942 +277,16 @@ const syncEntryToNotion = async (type, payload) => {
     const pageId = await createNotionPage({ databaseId, properties });
     return { synced: true, pageId };
   } catch (error) {
-    return { synced: false, error: error.message };
+    return { synced: false, error: notionWriteError(error) };
   }
 };
 
-const errorResponse = (description) => ({
-  description,
-  content: {
-    'application/json': {
-      schema: {
-        type: 'object',
-        required: ['error'],
-        properties: { error: { type: 'string' } }
-      }
-    }
-  }
-});
-
-const resolveNotionConfig = (overrides = {}) => ({
-  token: overrides.token || process.env.NOTION_TOKEN,
-  databaseId: overrides.databaseId || process.env.NOTION_DATABASE_ID,
-  titleProperty: overrides.titleProperty || process.env.NOTION_TITLE_PROPERTY || 'Name',
-  tagsProperty: overrides.tagsProperty || process.env.NOTION_TAGS_PROPERTY,
-  userProperty: overrides.userProperty || process.env.NOTION_USER_PROPERTY,
-  entryTypeProperty: overrides.entryTypeProperty || process.env.NOTION_ENTRY_TYPE_PROPERTY,
-  version: overrides.version || process.env.NOTION_VERSION || DEFAULT_NOTION_VERSION
-});
-
-const resolveUnovaConfig = (overrides = {}) => ({
-  webhookUrl: overrides.webhookUrl || process.env.UNOVA_WEBHOOK_URL,
-  apiKey: overrides.apiKey || process.env.UNOVA_API_KEY,
-  eventName: overrides.eventName || process.env.UNOVA_EVENT_NAME || 'nova.entry.created'
-});
-
-const buildNotionProperties = ({ title, tags, userId, entryType, config }) => {
-  const properties = {
-    [config.titleProperty]: {
-      title: [{ text: { content: title } }]
-    }
-  };
-
-  if (Array.isArray(tags) && tags.length && config.tagsProperty) {
-    properties[config.tagsProperty] = {
-      multi_select: tags.map((tag) => ({ name: tag }))
-    };
-  }
-
-  if (userId && config.userProperty) {
-    properties[config.userProperty] = {
-      rich_text: [{ text: { content: userId } }]
-    };
-  }
-
-  if (entryType && config.entryTypeProperty) {
-    properties[config.entryTypeProperty] = {
-      select: { name: entryType }
-    };
-  }
-
-  return properties;
-};
-
-const buildNotionChildren = ({ content }) => {
-  if (!content) return [];
-  return [
-    {
-      object: 'block',
-      type: 'paragraph',
-      paragraph: {
-        rich_text: [{ type: 'text', text: { content } }]
-      }
-    }
-  ];
-};
-
-const createNotionEntry = async ({ title, content, tags, userId, entryType, overrides }) => {
-  const config = resolveNotionConfig(overrides);
-  if (!config.token || !config.databaseId) {
-    return { enabled: false };
-  }
-
-  const properties = buildNotionProperties({ title, tags, userId, entryType, config });
-  const children = buildNotionChildren({ content });
-
-  try {
-    const response = await axios.post(
-      NOTION_API_URL,
-      {
-        parent: { database_id: config.databaseId },
-        properties,
-        children
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${config.token}`,
-          'Notion-Version': config.version,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-
-    return {
-      enabled: true,
-      success: true,
-      pageId: response.data?.id,
-      url: response.data?.url
-    };
-  } catch (error) {
-    return {
-      enabled: true,
-      success: false,
-      error: error.response?.data || error.message
-    };
-  }
-};
-
-const sendUnovaEvent = async ({ payload, overrides }) => {
-  const config = resolveUnovaConfig(overrides);
-  if (!config.webhookUrl) {
-    return { enabled: false };
-  }
-
-  try {
-    const response = await axios.post(
-      config.webhookUrl,
-      {
-        event: config.eventName,
-        payload
-      },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {})
-        }
-      }
-    );
-
-    return {
-      enabled: true,
-      success: true,
-      status: response.status
-    };
-  } catch (error) {
-    return {
-      enabled: true,
-      success: false,
-      error: error.response?.data || error.message
-    };
-  }
-};
-
-// Lightweight OpenAPI schema for Custom GPT / action import
-const getOpenApiSpec = (serverUrl) => ({
-  openapi: '3.0.0',
-  info: {
-    title: 'Nova Memory Server',
-    version: '1.0.0',
-    description: 'Actions for memory, journal, peripheral control, and capture. Warning: peripheral endpoints allow keyboard/mouse control and screen capture; keep server on trusted/local networks.'
-  },
-  servers: [{ url: serverUrl }],
-  paths: {
-    '/memory': {
-      get: {
-        operationId: 'getMemory',
-        summary: 'Retrieve memory entries',
-        parameters: [
-          {
-            name: 'userId',
-            in: 'query',
-            required: true,
-            schema: { type: 'string' }
-          }
-        ],
-        responses: {
-          200: {
-            description: 'Memory entries',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      topic: { type: 'string' },
-                      value: { type: 'string' },
-                      createdAt: { type: 'string', format: 'date-time' }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing userId'),
-          500: errorResponse('Internal server error')
-        }
-      },
-      post: {
-        operationId: 'storeMemory',
-        summary: 'Store a memory entry',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['userId', 'topic', 'value'],
-                properties: {
-                  userId: { type: 'string' },
-                  topic: { type: 'string' },
-                  value: { type: 'string' },
-                  syncToNotion: { type: 'boolean', description: 'Sync this entry to Notion if configured' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Stored',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    notion: {
-                      type: 'object',
-                      properties: {
-                        synced: { type: 'boolean' },
-                        pageId: { type: 'string' },
-                        error: { type: 'string' }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing required fields'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/journal': {
-      get: {
-        operationId: 'getJournal',
-        summary: 'Retrieve journal entries',
-        parameters: [
-          {
-            name: 'userId',
-            in: 'query',
-            required: true,
-            schema: { type: 'string' }
-          }
-        ],
-        responses: {
-          200: {
-            description: 'Journal entries',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      title: { type: 'string' },
-                      content: { type: 'string' },
-                      createdAt: { type: 'string', format: 'date-time' }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing userId'),
-          500: errorResponse('Internal server error')
-        }
-      },
-      post: {
-        operationId: 'storeJournal',
-        summary: 'Store a journal entry',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['userId', 'title', 'content'],
-                properties: {
-                  userId: { type: 'string' },
-                  title: { type: 'string' },
-                  content: { type: 'string' },
-                  syncToNotion: { type: 'boolean', description: 'Sync this entry to Notion if configured' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Stored',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    notion: {
-                      type: 'object',
-                      properties: {
-                        synced: { type: 'boolean' },
-                        pageId: { type: 'string' },
-                        error: { type: 'string' }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing required fields'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/notion/status': {
-      get: {
-        operationId: 'getNotionStatus',
-        summary: 'Check Notion integration status',
-        responses: {
-          200: {
-            description: 'Notion status',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['configured', 'missing'],
-                  properties: {
-                    configured: { type: 'boolean' },
-                    missing: { type: 'array', items: { type: 'string' } },
-                    databases: {
-                      type: 'object',
-                      properties: {
-                        memory: { type: 'boolean' },
-                        journal: { type: 'boolean' }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/notion/memory': {
-      post: {
-        operationId: 'syncMemoryToNotion',
-        summary: 'Create a Notion page for a memory entry',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['userId', 'topic', 'value'],
-                properties: {
-                  userId: { type: 'string' },
-                  topic: { type: 'string' },
-                  value: { type: 'string' },
-                  createdAt: { type: 'string', format: 'date-time' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Notion page created',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'pageId'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    pageId: { type: 'string' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing required fields'),
-          503: errorResponse('Notion not configured'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/notion/journal': {
-      post: {
-        operationId: 'syncJournalToNotion',
-        summary: 'Create a Notion page for a journal entry',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['userId', 'title', 'content'],
-                properties: {
-                  userId: { type: 'string' },
-                  title: { type: 'string' },
-                  content: { type: 'string' },
-                  createdAt: { type: 'string', format: 'date-time' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Notion page created',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'pageId'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    pageId: { type: 'string' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing required fields'),
-          503: errorResponse('Notion not configured'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/control/keyboard/type': {
-      post: {
-        operationId: 'typeText',
-        summary: 'Type text using keyboard',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['text'],
-                properties: { text: { type: 'string' } }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Typed text',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'message'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    message: { type: 'string' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing text'),
-          503: errorResponse('Peripheral control unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/control/keyboard/key': {
-      post: {
-        operationId: 'pressKey',
-        summary: 'Press a specific key with optional modifiers',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['key'],
-                properties: {
-                  key: { type: 'string', description: 'Key to press (e.g., "enter", "a", "f1")' },
-                  modifiers: { 
-                    type: 'array',
-                    items: { type: 'string' },
-                    description: 'Optional modifiers: leftcontrol, leftshift, leftalt, leftsuper'
-                  }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Key pressed',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'message'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    message: { type: 'string' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing key'),
-          503: errorResponse('Peripheral control unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/control/mouse/move': {
-      post: {
-        operationId: 'moveMouse',
-        summary: 'Move mouse cursor',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['x', 'y'],
-                properties: {
-                  x: { type: 'integer' },
-                  y: { type: 'integer' },
-                  smooth: { type: 'boolean' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Mouse moved',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'message'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    message: { type: 'string' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing coordinates'),
-          503: errorResponse('Peripheral control unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/control/mouse/click': {
-      post: {
-        operationId: 'clickMouse',
-        summary: 'Click mouse button',
-        requestBody: {
-          required: false,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  button: { type: 'string', enum: ['left', 'right', 'middle'] },
-                  double: { type: 'boolean' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Clicked',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'message'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    message: { type: 'string' }
-                  }
-                }
-              }
-            }
-          },
-          503: errorResponse('Peripheral control unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/control/mouse/position': {
-      get: {
-        operationId: 'getMousePosition',
-        summary: 'Get current mouse cursor position',
-        responses: {
-          200: {
-            description: 'Mouse position',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'position'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    position: {
-                      type: 'object',
-                      properties: {
-                        x: { type: 'integer' },
-                        y: { type: 'integer' }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          503: errorResponse('Peripheral control unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/control/mouse/scroll': {
-      post: {
-        operationId: 'scrollMouse',
-        summary: 'Scroll mouse wheel',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['amount'],
-                properties: {
-                  amount: { 
-                    type: 'integer',
-                    description: 'Scroll amount (negative for up, positive for down)'
-                  }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Scrolled',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'message'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    message: { type: 'string' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing amount'),
-          503: errorResponse('Peripheral control unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/capture/screen': {
-      get: {
-        operationId: 'captureScreen',
-        summary: 'Capture screenshot',
-        parameters: [
-          {
-            name: 'format',
-            in: 'query',
-            required: false,
-            schema: { type: 'string', enum: ['png', 'jpg', 'jpeg'] }
-          }
-        ],
-        responses: {
-          200: {
-            description: 'Binary image data',
-            content: {
-              'image/png': { schema: { type: 'string', format: 'binary' } },
-              'image/jpeg': { schema: { type: 'string', format: 'binary' } }
-            }
-          },
-          400: errorResponse('Invalid format'),
-          503: errorResponse('Screen capture unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/capture/screen/info': {
-      get: {
-        operationId: 'getScreenInfo',
-        summary: 'Get screen dimensions',
-        responses: {
-          200: {
-            description: 'Screen dimensions',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'screen'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    screen: {
-                      type: 'object',
-                      properties: {
-                        width: { type: 'integer' },
-                        height: { type: 'integer' }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          503: errorResponse('Screen capture unavailable'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/upload/image': {
-      post: {
-        operationId: 'uploadImage',
-        summary: 'Upload an image',
-        requestBody: {
-          required: true,
-          content: {
-            'multipart/form-data': {
-              schema: {
-                type: 'object',
-                required: ['image', 'userId'],
-                properties: {
-                  image: { type: 'string', format: 'binary' },
-                  userId: { type: 'string' },
-                  source: { type: 'string' },
-                  description: { type: 'string' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Uploaded',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'message', 'mediaId'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    message: { type: 'string' },
-                    mediaId: { type: 'integer' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Bad Request - missing userId or image file'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/upload/audio': {
-      post: {
-        operationId: 'uploadAudio',
-        summary: 'Upload an audio recording',
-        requestBody: {
-          required: true,
-          content: {
-            'multipart/form-data': {
-              schema: {
-                type: 'object',
-                required: ['audio', 'userId'],
-                properties: {
-                  audio: { type: 'string', format: 'binary' },
-                  userId: { type: 'string' },
-                  description: { type: 'string' },
-                  duration: { type: 'number', description: 'Duration in seconds' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Uploaded',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  required: ['success', 'message', 'mediaId'],
-                  properties: {
-                    success: { type: 'boolean' },
-                    message: { type: 'string' },
-                    mediaId: { type: 'integer' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Bad Request - missing userId or audio file'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/media': {
-      get: {
-        operationId: 'listMedia',
-        summary: 'List uploaded media for a user',
-        parameters: [
-          {
-            name: 'userId',
-            in: 'query',
-            required: true,
-            schema: { type: 'string' }
-          }
-        ],
-        responses: {
-          200: {
-            description: 'Media list',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      mediaId: { type: 'integer' },
-                      type: { type: 'string' },
-                      source: { type: 'string' },
-                      description: { type: 'string' },
-                      createdAt: { type: 'string', format: 'date-time' }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing userId'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    },
-    '/bridge/entry': {
-      post: {
-        operationId: 'bridgeEntry',
-        summary: 'Store a memory/journal entry and optionally sync to UNOVA and Notion',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['userId', 'entryType'],
-                properties: {
-                  userId: { type: 'string' },
-                  entryType: { type: 'string', enum: ['memory', 'journal'] },
-                  topic: { type: 'string', description: 'Memory topic (required for memory)' },
-                  value: { type: 'string', description: 'Memory value (required for memory)' },
-                  title: { type: 'string', description: 'Journal title (required for journal)' },
-                  content: { type: 'string', description: 'Journal content (required for journal)' },
-                  tags: { type: 'array', items: { type: 'string' } },
-                  notion: {
-                    type: 'object',
-                    description: 'Optional Notion overrides',
-                    properties: {
-                      databaseId: { type: 'string' },
-                      titleProperty: { type: 'string' },
-                      tagsProperty: { type: 'string' },
-                      userProperty: { type: 'string' },
-                      entryTypeProperty: { type: 'string' },
-                      version: { type: 'string' }
-                    }
-                  },
-                  unova: {
-                    type: 'object',
-                    description: 'Optional UNOVA overrides',
-                    properties: {
-                      webhookUrl: { type: 'string' },
-                      apiKey: { type: 'string' },
-                      eventName: { type: 'string' }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          200: {
-            description: 'Stored and synced',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    success: { type: 'boolean' },
-                    stored: { type: 'object' },
-                    notion: { type: 'object' },
-                    unova: { type: 'object' }
-                  }
-                }
-              }
-            }
-          },
-          400: errorResponse('Missing required fields'),
-          500: errorResponse('Internal server error')
-        }
-      }
-    }
-  }
-});
+const { createNotionEntry, sendUnovaEvent } = createBridgeIntegrations();
 
 // GET /memory?userId=123
 app.get('/memory', (req, res) => {
   const userId = req.query.userId;
-  if (!userId) return res.status(400).json({ error: 'Missing userId' });
+  if (!isValidUserId(userId)) return res.status(400).json({ error: 'Missing userId' });
   const entries = memoryStore[userId] || [];
   res.json(entries);
 });
@@ -1113,7 +294,7 @@ app.get('/memory', (req, res) => {
 // POST /memory { userId, topic, value }
 app.post('/memory', async (req, res) => {
   const { userId, topic, value, syncToNotion } = req.body;
-  if (!userId || !topic || !value) return res.status(400).json({ error: 'Missing fields' });
+  if (!isValidUserId(userId) || !topic || !value) return res.status(400).json({ error: 'Missing fields' });
   if (!memoryStore[userId]) memoryStore[userId] = [];
   const createdAt = new Date().toISOString();
   memoryStore[userId].push({ topic, value, createdAt });
@@ -1127,8 +308,8 @@ app.post('/memory', async (req, res) => {
       }
       response.notion = notionResult;
     } catch (error) {
-      console.error('Exception while syncing memory entry to Notion:', error.message);
-      response.notion = { synced: false, error: error.message };
+      console.error('Exception while syncing memory entry to Notion:', NOTION_WRITE_FAILURE);
+      response.notion = { synced: false, error: NOTION_WRITE_FAILURE };
     }
   }
   res.json(response);
@@ -1137,7 +318,7 @@ app.post('/memory', async (req, res) => {
 // GET /journal?userId=123
 app.get('/journal', (req, res) => {
   const userId = req.query.userId;
-  if (!userId) return res.status(400).json({ error: 'Missing userId' });
+  if (!isValidUserId(userId)) return res.status(400).json({ error: 'Missing userId' });
   const entries = journalStore[userId] || [];
   res.json(entries);
 });
@@ -1145,7 +326,7 @@ app.get('/journal', (req, res) => {
 // POST /journal { userId, title, content }
 app.post('/journal', async (req, res) => {
   const { userId, title, content, syncToNotion } = req.body;
-  if (!userId || !title || !content) return res.status(400).json({ error: 'Missing fields' });
+  if (!isValidUserId(userId) || !title || !content) return res.status(400).json({ error: 'Missing fields' });
   if (!journalStore[userId]) journalStore[userId] = [];
   const createdAt = new Date().toISOString();
   journalStore[userId].push({ title, content, createdAt });
@@ -1159,8 +340,8 @@ app.post('/journal', async (req, res) => {
       }
       response.notion = notionResult;
     } catch (error) {
-      console.error('Exception while syncing journal entry to Notion:', error.message);
-      response.notion = { synced: false, error: error.message };
+      console.error('Exception while syncing journal entry to Notion:', NOTION_WRITE_FAILURE);
+      response.notion = { synced: false, error: NOTION_WRITE_FAILURE };
     }
   }
   res.json(response);
@@ -1186,7 +367,7 @@ app.get('/notion/status', (req, res) => {
 // POST /notion/memory - Create Notion page for memory entry
 app.post('/notion/memory', async (req, res) => {
   const { userId, topic, value, createdAt } = req.body;
-  if (!userId || !topic || !value) return res.status(400).json({ error: 'Missing fields' });
+  if (!isValidUserId(userId) || !topic || !value) return res.status(400).json({ error: 'Missing fields' });
   if (!canSyncToNotion('memory')) {
     return res.status(503).json({ error: 'Notion not configured' });
   }
@@ -1197,14 +378,14 @@ app.post('/notion/memory', async (req, res) => {
     const pageId = await createNotionPage({ databaseId: notionConfig.memoryDatabaseId, properties });
     res.json({ success: true, pageId });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error instanceof NotionLocalPayloadError ? 400 : 500).json({ error: notionWriteError(error) });
   }
 });
 
 // POST /notion/journal - Create Notion page for journal entry
 app.post('/notion/journal', async (req, res) => {
   const { userId, title, content, createdAt } = req.body;
-  if (!userId || !title || !content) return res.status(400).json({ error: 'Missing fields' });
+  if (!isValidUserId(userId) || !title || !content) return res.status(400).json({ error: 'Missing fields' });
   if (!canSyncToNotion('journal')) {
     return res.status(503).json({ error: 'Notion not configured' });
   }
@@ -1215,14 +396,15 @@ app.post('/notion/journal', async (req, res) => {
     const pageId = await createNotionPage({ databaseId: notionConfig.journalDatabaseId, properties });
     res.json({ success: true, pageId });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error instanceof NotionLocalPayloadError ? 400 : 500).json({ error: notionWriteError(error) });
   }
 });
 
 // GET /openapi.json - Serve schema for Custom GPT actions
 app.get('/openapi.json', (req, res) => {
-  const serverUrl = `${req.protocol}://${req.get('host')}`;
-  res.json(getOpenApiSpec(serverUrl));
+  const serverUrl = publicOrigin || `${req.protocol}://${req.get('host')}`;
+  if (stagingBuild) res.set('X-Nova-Staging-Build', stagingBuild);
+  res.json(getOpenApiSpec(serverUrl, process.env.NOVA_STAGING_AUTH_ONLY === '1'));
 });
 
 // Health check
@@ -1464,11 +646,13 @@ app.get('/capture/screen/info', async (req, res) => {
 // ============================================
 
 // POST /upload/image - Upload camera or screen image
-app.post('/upload/image', upload.single('image'), (req, res) => {
+app.post('/upload/image', boundedUpload('image'), (req, res) => {
   try {
     const { userId, description, source } = req.body;
-    if (!userId) return res.status(400).json({ error: 'Missing userId' });
+    if (!isValidUserId(userId)) return res.status(400).json({ error: 'Missing userId' });
     if (!req.file) return res.status(400).json({ error: 'Missing image file' });
+    const capacity = canAcceptMedia(mediaStore, userId, req.file.size);
+    if (!capacity.ok) return res.status(capacity.status).json({ error: capacity.error });
     
     if (!mediaStore[userId]) mediaStore[userId] = [];
     
@@ -1495,11 +679,13 @@ app.post('/upload/image', upload.single('image'), (req, res) => {
 });
 
 // POST /upload/audio - Upload microphone audio
-app.post('/upload/audio', upload.single('audio'), (req, res) => {
+app.post('/upload/audio', boundedUpload('audio'), (req, res) => {
   try {
     const { userId, description, duration } = req.body;
-    if (!userId) return res.status(400).json({ error: 'Missing userId' });
+    if (!isValidUserId(userId)) return res.status(400).json({ error: 'Missing userId' });
     if (!req.file) return res.status(400).json({ error: 'Missing audio file' });
+    const capacity = canAcceptMedia(mediaStore, userId, req.file.size);
+    if (!capacity.ok) return res.status(capacity.status).json({ error: capacity.error });
     
     if (!mediaStore[userId]) mediaStore[userId] = [];
     
@@ -1529,7 +715,7 @@ app.post('/upload/audio', upload.single('audio'), (req, res) => {
 // GET /media?userId=123 - Retrieve media for user
 app.get('/media', (req, res) => {
   const userId = req.query.userId;
-  if (!userId) return res.status(400).json({ error: 'Missing userId' });
+  if (!isValidUserId(userId)) return res.status(400).json({ error: 'Missing userId' });
   
   const entries = mediaStore[userId] || [];
   
@@ -1552,11 +738,12 @@ app.get('/media', (req, res) => {
 app.get('/media/:userId/:mediaId', (req, res) => {
   const { userId, mediaId } = req.params;
   
-  if (!mediaStore[userId] || !mediaStore[userId][mediaId]) {
+  const entries = mediaStore[userId];
+  if (!entries || !/^(0|[1-9][0-9]*)$/.test(mediaId) || !Object.hasOwn(entries, mediaId)) {
     return res.status(404).json({ error: 'Media not found' });
   }
-  
-  const media = mediaStore[userId][mediaId];
+
+  const media = entries[mediaId];
   res.json({
     success: true,
     media: {
@@ -1576,6 +763,7 @@ app.get('/media/:userId/:mediaId', (req, res) => {
 // ============================================
 
 // POST /bridge/entry - Store memory/journal and sync to UNOVA/Notion
+// Clients may supply a stable Idempotency-Key to suppress network retries.
 app.post('/bridge/entry', async (req, res) => {
   try {
     const {
@@ -1590,70 +778,80 @@ app.post('/bridge/entry', async (req, res) => {
       unova
     } = req.body || {};
 
-    if (!userId || !entryType) {
+    if (!isValidUserId(userId) || !entryType) {
       return res.status(400).json({ error: 'Missing userId or entryType' });
     }
-
-    let storedEntry = null;
-    let notionTitle = '';
-    let notionContent = '';
-
-    if (entryType === 'memory') {
-      if (!topic || !value) {
-        return res.status(400).json({ error: 'Missing topic or value for memory entry' });
-      }
-      if (!memoryStore[userId]) memoryStore[userId] = [];
-      storedEntry = { topic, value, createdAt: new Date().toISOString() };
-      memoryStore[userId].push(storedEntry);
-      notionTitle = title || topic;
-      notionContent = value;
-    } else if (entryType === 'journal') {
-      if (!title || !content) {
-        return res.status(400).json({ error: 'Missing title or content for journal entry' });
-      }
-      if (!journalStore[userId]) journalStore[userId] = [];
-      storedEntry = { title, content, createdAt: new Date().toISOString() };
-      journalStore[userId].push(storedEntry);
-      notionTitle = title;
-      notionContent = content;
-    } else {
+    if (entryType === 'memory' && (!topic || !value)) {
+      return res.status(400).json({ error: 'Missing topic or value for memory entry' });
+    }
+    if (entryType === 'journal' && (!title || !content)) {
+      return res.status(400).json({ error: 'Missing title or content for journal entry' });
+    }
+    if (entryType !== 'memory' && entryType !== 'journal') {
       return res.status(400).json({ error: 'Invalid entryType. Use "memory" or "journal".' });
     }
 
-    const [notionResult, unovaResult] = await Promise.all([
-      createNotionEntry({
-        title: notionTitle,
-        content: notionContent,
-        tags,
-        userId,
-        entryType,
-        overrides: notion || {}
-      }),
-      sendUnovaEvent({
-        payload: {
+    const result = await bridgeIdempotency.execute({
+      key: req.get('Idempotency-Key'),
+      userId,
+      entryType,
+      body: req.body || {}
+    }, async () => {
+      let storedEntry;
+      let notionTitle;
+      let notionContent;
+
+      if (entryType === 'memory') {
+        if (!memoryStore[userId]) memoryStore[userId] = [];
+        storedEntry = { topic, value, createdAt: new Date().toISOString() };
+        memoryStore[userId].push(storedEntry);
+        notionTitle = title || topic;
+        notionContent = value;
+      } else {
+        if (!journalStore[userId]) journalStore[userId] = [];
+        storedEntry = { title, content, createdAt: new Date().toISOString() };
+        journalStore[userId].push(storedEntry);
+        notionTitle = title;
+        notionContent = content;
+      }
+
+      const [notionResult, unovaResult] = await Promise.all([
+        createNotionEntry({
+          title: notionTitle,
+          content: notionContent,
+          tags,
           userId,
           entryType,
-          topic,
-          value,
-          title,
-          content,
-          tags,
-          storedAt: storedEntry.createdAt
-        },
-        overrides: unova || {}
-      })
-    ]);
+          overrides: notion || {}
+        }),
+        sendUnovaEvent({
+          payload: {
+            userId,
+            entryType,
+            topic,
+            value,
+            title,
+            content,
+            tags,
+            storedAt: storedEntry.createdAt
+          },
+          overrides: unova || {}
+        })
+      ]);
 
-    res.json({
-      success: true,
-      stored: {
-        entryType,
-        entry: storedEntry
-      },
-      notion: notionResult,
-      unova: unovaResult
+      return {
+        success: true,
+        stored: { entryType, entry: storedEntry },
+        notion: notionResult,
+        unova: unovaResult
+      };
     });
+
+    res.json(result);
   } catch (error) {
+    if (error instanceof BridgeIdempotencyError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
     res.status(500).json({ error: error.message });
   }
 });
@@ -1664,55 +862,31 @@ app.post('/bridge/entry', async (req, res) => {
 
 io.on('connection', (socket) => {
   console.log('Client connected:', socket.id);
-  
-  let streamingInterval = null;
-  
-  // Start screen streaming
-  socket.on('start-screen-stream', async (data) => {
+
+  const stream = createScreenStream({
+    capture: ({ format }) => screenshot({ format }),
+    emit: (event, payload) => socket.emit(event, payload)
+  });
+
+  socket.on('start-screen-stream', (data) => {
     if (!peripheralControlAvailable) {
       socket.emit('stream-error', { error: 'Screen capture not available (no display)' });
       return;
     }
-    
-    const { fps = 1 } = data;
-    const interval = Math.floor(1000 / fps);
-    
-    console.log(`Starting screen stream for ${socket.id} at ${fps} fps`);
-    
-    streamingInterval = setInterval(async () => {
-      try {
-        const img = await screenshot({ format: 'jpg' });
-        socket.emit('screen-frame', {
-          image: img.toString('base64'),
-          timestamp: new Date().toISOString()
-        });
-      } catch (error) {
-        console.error('Screen capture error:', error);
-        socket.emit('stream-error', { error: error.message });
-      }
-    }, interval);
+    stream.start(data);
   });
-  
-  // Stop screen streaming
-  socket.on('stop-screen-stream', () => {
-    if (streamingInterval) {
-      clearInterval(streamingInterval);
-      streamingInterval = null;
-      console.log(`Stopped screen stream for ${socket.id}`);
-    }
-  });
-  
-  // Handle disconnection
+
+  socket.on('stop-screen-stream', () => stream.stop());
+
   socket.on('disconnect', () => {
-    if (streamingInterval) {
-      clearInterval(streamingInterval);
-    }
+    stream.stop();
     console.log('Client disconnected:', socket.id);
   });
 });
 
-server.listen(port, () => {
-  console.log(`Nova Memory Server running at http://localhost:${port}`);
+server.listen(port, bindHost, () => {
+  const address = server.address();
+  console.log(`Nova Memory Server listening on ${address.address} port ${address.port}`);
   console.log(`WebSocket server ready for real-time streaming`);
   console.log(`Peripheral control: ${peripheralControlAvailable ? 'enabled' : 'disabled (no display)'}`);
 });

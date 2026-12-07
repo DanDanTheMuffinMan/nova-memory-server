@@ -1,0 +1,49 @@
+name: Consolidated candidate regression
+on:
+  # Always evaluate the proposed merge result on release/review PRs, even for
+  # changes outside the previously selected path filters.
+  pull_request:
+    # Revalidate when a draft is retargeted without changing its head SHA.
+    types: [opened, synchronize, reopened, edited]
+    branches: ['main', 'systems/699f91d299d08191b461d5c6b9280c1b/review-candidate-2026-11-25']
+  push:
+    branches: ['main', 'systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
+
+permissions:
+  contents: read
+
+jobs:
+  direct:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify checkout and run native regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          for file in *.js test/*.js test/*.cjs; do node --check "$file"; done
+          node --test test/*.test.js
+      - name: Exercise the direct checkout with disposable localhost services
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund
+          node -e "require.resolve('@nut-tree-fork/nut-js'); require.resolve('screenshot-desktop')"
+          node --test test/bridge-notion-http.cjs
+          node test/bridge-idempotency-http.cjs
+          node test/user-id-http-smoke.cjs
+          node test/runtime-smoke.cjs
+          node test/staging-https-smoke.cjs
+          git diff --exit-code -- package.json package-lock.json
