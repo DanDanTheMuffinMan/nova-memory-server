@@ -1,7 +1,11 @@
 name: Isolated Render frozen build acceptance
 on:
+  # Always evaluate the proposed merge result on release/review PRs, even for
+  # changes outside the previously selected path filters.
+  pull_request:
+    branches: ['main', 'systems/699f91d299d08191b461d5c6b9280c1b/review-candidate-2026-11-25']
   push:
-    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
+    branches: ['main', 'systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
     paths:
       - '**.js'
       - '**.cjs'
