@@ -49,6 +49,11 @@ const upload = multer({ storage, limits: {
 // Reserve capacity before Multer buffers any file. Both media routes share the
 // process-wide limit; retained-media quotas alone cannot bound pending requests.
 const MAX_ACTIVE_MEDIA_UPLOADS = 4;
+// Absolute deadline, not an idle timeout: trickled bytes cannot extend a slot.
+const MEDIA_UPLOAD_DEADLINE_MS = Number(process.env.NOVA_MEDIA_UPLOAD_DEADLINE_MS ?? 60000);
+if (!Number.isSafeInteger(MEDIA_UPLOAD_DEADLINE_MS) || MEDIA_UPLOAD_DEADLINE_MS < 1000 || MEDIA_UPLOAD_DEADLINE_MS > 120000) {
+  throw new Error('NOVA_MEDIA_UPLOAD_DEADLINE_MS must be an integer from 1000 to 120000');
+}
 let activeMediaUploads = 0;
 const boundedUpload = (field) => (req, res, next) => {
   if (activeMediaUploads >= MAX_ACTIVE_MEDIA_UPLOADS) {
@@ -57,9 +62,18 @@ const boundedUpload = (field) => (req, res, next) => {
   }
   activeMediaUploads++;
   let released = false;
+  let expired = false;
+  const deadline = setTimeout(() => {
+    expired = true;
+    // Abort the incomplete transport rather than just returning an HTTP error
+    // while the parser continues reading and holding resources.
+    req.destroy();
+  }, MEDIA_UPLOAD_DEADLINE_MS);
+  deadline.unref();
   const release = () => {
     if (released) return;
     released = true;
+    clearTimeout(deadline);
     activeMediaUploads--;
     res.removeListener('finish', release);
     res.removeListener('close', release);
@@ -69,6 +83,7 @@ const boundedUpload = (field) => (req, res, next) => {
   res.once('finish', release);
   res.once('close', release);
   upload.single(field)(req, res, (error) => {
+    if (expired || released || res.destroyed) return;
     if (!error) return next();
     if (error.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ error: 'Media file exceeds 8 MiB limit' });

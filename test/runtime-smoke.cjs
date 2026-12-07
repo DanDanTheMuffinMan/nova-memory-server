@@ -21,6 +21,7 @@ const env = {
   PORT: '0',
   NOVA_MEMORY_HOST: '127.0.0.1',
   NOVA_MEMORY_API_KEY: secret,
+  NOVA_MEDIA_UPLOAD_DEADLINE_MS: '15000',
   NOVA_MEMORY_PUBLIC_ORIGIN: 'https://nova-staging.example.invalid'
 };
 delete env.DISPLAY;
@@ -394,6 +395,41 @@ async function main() {
     const recovery = await (await request('/upload/image', { method: 'POST', headers: auth, body: recovered })).json();
     assert.equal(recovery.mediaId, 2);
     console.log('PASS: shared media upload concurrency limit rejects excess requests and recovers after abort');
+
+    // Leave all four reservations occupied without client-initiated cancellation.
+    // A trickled byte keeps arriving; only the absolute deadline may free them.
+    const slow = [];
+    const closes = [];
+    let trickle, watchdog;
+    try {
+      for (let i = 0; i < 4; i++) {
+        const field = i % 2 ? 'audio' : 'image';
+        const held = http.request(base + '/upload/' + field, {
+          method: 'POST', headers: { ...auth, 'Content-Type': 'multipart/form-data; boundary=nova-deadline' }
+        });
+        const closed = new Promise((resolve, reject) => {
+          held.once('response', response => { response.resume(); reject(new Error('Incomplete upload unexpectedly received HTTP ' + response.statusCode)); });
+          held.once('close', resolve);
+          held.on('error', () => {}); // server intentionally aborts the connection
+        });
+        closes.push(closed);
+        slow.push(held);
+        held.write('--nova-deadline\r\nContent-Disposition: form-data; name="' + field +
+          '"; filename="slow.dat"\r\nContent-Type: application/octet-stream\r\n\r\npartial');
+      }
+      await awaitProbe('/upload/image', 429);
+      trickle = setInterval(() => { for (const held of slow) if (!held.destroyed) held.write('x'); }, 500);
+      await Promise.race([Promise.all(closes), new Promise((_, reject) => {
+        watchdog = setTimeout(() => reject(new Error('Absolute upload deadline did not close every held request')), 19000);
+      })]);
+      await awaitProbe('/upload/audio', 400);
+      const afterDeadline = await (await request('/media?userId=' + user, { headers: auth })).json();
+      assert.equal(afterDeadline.length, 3, 'timed-out partial uploads must not persist');
+      console.log('PASS: absolute media upload deadline closes trickled requests and recovers capacity without persistence');
+    } finally {
+      clearInterval(trickle); clearTimeout(watchdog);
+      for (const held of slow) held.destroy();
+    }
 
     const rejected = await socketOutcome(false);
     check(rejected.startsWith('rejected:Unauthorized'), 'Socket.IO unauthenticated connection accepted: ' + rejected);
