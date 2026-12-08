@@ -35,3 +35,45 @@ jobs:
         run: |
           set -euo pipefail
           node systems/699f91d299d08191b461d5c6b9280c1b/release-ci-checkout-preflight.cjs 981e4cd0af30a928b41aac40149a1acef4368d52 fd59785bbfc070b2f287689378ece54b78123fe5
+
+      - name: Diagnose rejected evidence without exposing response bodies
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+        run: |
+          node <<'NODE'
+          const cp=require('node:child_process');
+          const p='systems/699f91d299d08191b461d5c6b9280c1b';
+          const args=['981e4cd0af30a928b41aac40149a1acef4368d52','fd59785bbfc070b2f287689378ece54b78123fe5'];
+          const options={encoding:'utf8',timeout:30000,maxBuffer:16*1024*1024,stdio:['ignore','pipe','pipe']};
+          let stage='metadata CLI';
+          function call(cmd,args){return cp.execFileSync(cmd,args,options);}
+          function get(path){return call('gh',['api','--method','GET','repos/DanDanTheMuffinMan/nova-memory-server'+path]);}
+          try {
+            const r=JSON.parse(call(process.execPath,[p+'/release-ci-preflight.cjs',...args]));
+            console.log('METADATA_CLI_PASS');
+            stage='merge commit API';
+            const c=JSON.parse(get('/git/commits/'+r.proposed_merge));
+            const logs={};
+            for(const j of r.jobs){stage='job log API '+j.job_id;logs[j.job_id]=get('/actions/jobs/'+j.job_id+'/logs');console.log('JOB_LOG_READ '+j.job_id+' bytes='+Buffer.byteLength(logs[j.job_id]));}
+            stage='checkout verification core';
+            const v=require('./'+p+'/release-ci-checkout-preflight.cjs');
+            const receipt=v.verifyCheckout(r,c,logs);
+            console.log('CHECKOUT_CORE_PASS');
+            stage='negative fixtures';
+            console.log('NEGATIVE_TESTS '+v.negativeChecks(r,c,logs));
+            stage='metadata repeat';
+            const again=JSON.parse(call(process.execPath,[p+'/release-ci-preflight.cjs',...args]));
+            console.log('METADATA_STABLE '+(JSON.stringify(r)===JSON.stringify(again)));
+          } catch(e) {
+            const allowed=['Missing or ambiguous checkout evidence','Checkout hash mismatch','Missing workflow assertion','Workflow assertion hash mismatch','Proposed merge parent mismatch','Job log unavailable or oversized','Negative fixture missing hash','Incomplete job logs','Invalid metadata receipt','Read-only GitHub API response unavailable or invalid'];
+            const msg=allowed.includes(e.message)?e.message:'redacted';
+            const stderr=typeof e.stderr==='string'?e.stderr:'';
+            const codes=stderr.match(/HTTP (401|403|404|429|500|502|503|504)\b/g)||[];
+            const meta=stderr.match(/CI_METADATA_BLOCKED: (Read-only GitHub API response unavailable or invalid|Main changed|PR changed during capture|PR identity changed|No proposed merge SHA|PR is not an explicitly mergeable open unmerged draft with auto-merge off|Incomplete or saturated run page)/);
+            console.log('DIAGNOSTIC_STAGE '+stage+' reason='+msg+' http='+[...new Set(codes)].join(',')+' metadata='+ (meta?meta[1]:'redacted'));
+            process.exitCode=1;
+          }
+          NODE
