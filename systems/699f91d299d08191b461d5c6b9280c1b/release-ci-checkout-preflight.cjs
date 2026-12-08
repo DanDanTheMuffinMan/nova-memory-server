@@ -2,6 +2,15 @@
 'use strict';
 // Read-only companion to release-ci-preflight.cjs. No merge/deploy authorization.
 // Requires authenticated gh and retained GitHub Actions job logs.
+// Staging builds the reviewed head, not GitHub's synthetic merge.
+function verifyTreeBinding(receipt,mergeCommit,candidateCommit){
+ const sha=s=>typeof s==="string"&&/^[a-f0-9]{40}$/.test(s);
+ if(!sha(receipt?.head)||!sha(receipt?.proposed_merge)||candidateCommit?.sha!==receipt.head||
+    mergeCommit?.sha!==receipt.proposed_merge||!sha(candidateCommit?.tree?.sha)||
+    !sha(mergeCommit?.tree?.sha)||candidateCommit.tree.sha!==mergeCommit.tree.sha)
+  throw Error("Reviewed staging source differs from tested merge tree");
+ return candidateCommit.tree.sha;
+}
 function verifyCheckout(receipt,commit,logs){
  const ok=(v,m)=>{if(!v)throw Error(m)};
  const sha=s=>typeof s==="string"&&/^[a-f0-9]{40}$/.test(s);
@@ -76,13 +85,17 @@ async function cli(){
  const before=preflight();
  if(before.head!==head||before.main!==main||!(/^[a-f0-9]{40}$/.test(before.proposed_merge||""))||!Array.isArray(before.jobs)||before.jobs.length!==5||before.jobs.some(j=>!Number.isSafeInteger(j.job_id)||j.job_id<=0))throw Error("Invalid preflight");
  const commit=JSON.parse(get("/git/commits/"+before.proposed_merge));
+ const candidate=JSON.parse(get("/git/commits/"+head));
+ const sourceTree=verifyTreeBinding(before,commit,candidate);
  const token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN||exec("gh",["auth","token","--hostname","github.com"]).trim();
  const logs={};for(const j of before.jobs)logs[j.job_id]=await downloadJobLog(j.job_id,token);
  const result=verifyCheckout(before,commit,logs);
  result.negative_tests=negativeChecks(before,commit,logs);
+ result.reviewed_candidate_tree=sourceTree;
+ result.tested_merge_tree=sourceTree;
  const after=preflight();
  if(JSON.stringify(before)!==JSON.stringify(after))throw Error("Release evidence changed during capture");
  console.log(JSON.stringify(result,null,2));
 }
 if(require.main===module){cli().catch(()=>{console.error('CI_CHECKOUT_BLOCKED: unavailable, inconsistent or invalid checkout evidence');process.exitCode=1;});}
-module.exports={verifyCheckout,negativeChecks,downloadJobLog};
+module.exports={verifyCheckout,negativeChecks,downloadJobLog,verifyTreeBinding};

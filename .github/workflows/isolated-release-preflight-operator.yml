@@ -2,7 +2,12 @@ name: Isolated release preflight operator acceptance
 on:
   push:
     branches: ['systems/699f91d299d08191b461d5c6b9280c1b/verify-pending-pr-integration-2026-11-06']
-    paths: ['.github/workflows/isolated-release-preflight-operator.yml']
+    paths:
+      - '.github/workflows/isolated-release-preflight-operator.yml'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-checkout-preflight.cjs'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-preflight.cjs'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-log-transport.test.cjs'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-preflight-cli.test.cjs'
 permissions:
   contents: read
   actions: read
