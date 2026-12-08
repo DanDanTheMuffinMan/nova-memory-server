@@ -46,7 +46,27 @@ function negativeChecks(receipt,commit,logs){
  for(const [name,mutate] of cases){let r=copy(receipt),c=copy(commit),l=copy(logs);mutate(r,c,l);let rejected=false;try{verifyCheckout(r,c,l)}catch{rejected=true}if(!rejected)throw Error("Negative accepted: "+name)}
  return cases.length;
 }
-function cli(){
+
+// GitHub job logs are a signed HTTPS redirect, not an ordinary gh api JSON response.
+// Only the fixed API origin receives the scoped token; the download never does.
+async function downloadJobLog(jobId,token,fetchImpl=globalThis.fetch){
+ const limit=16*1024*1024;
+ if(!Number.isSafeInteger(jobId)||jobId<=0||typeof token!=="string"||!token||/\s/.test(token))throw Error("Invalid job log request");
+ const response=await fetchImpl("https://api.github.com/repos/DanDanTheMuffinMan/nova-memory-server/actions/jobs/"+jobId+"/logs",{redirect:"manual",signal:AbortSignal.timeout(20000),headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","User-Agent":"UNOVA-isolated-preflight"}});
+ const location=response.headers.get("location");
+ await response.body?.cancel();
+ if(response.status!==302||!location)throw Error("Expected signed HTTPS redirect");
+ const dest=new URL(location);
+ if(dest.protocol!=="https:"||dest.username||dest.password||dest.port||!/(^|\.)(githubusercontent\.com|blob\.core\.windows\.net)$/.test(dest.hostname))throw Error("Redirect destination rejected");
+ const data=await fetchImpl(dest,{redirect:"error",signal:AbortSignal.timeout(30000)});
+ if(data.status!==200||!data.body){await data.body?.cancel();throw Error("Log download unavailable");}
+ const reader=data.body.getReader(),chunks=[];let total=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit)throw Error("Log too large");chunks.push(value);}}
+ finally{await reader.cancel().catch(()=>{});}
+ return new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks));
+}
+
+async function cli(){
  const {execFileSync}=require("node:child_process"),path=require("node:path");
  const [head,main,...extra]=process.argv.slice(2);
  if(extra.length||!(/^[a-f0-9]{40}$/.test(head||""))||!(/^[a-f0-9]{40}$/.test(main||"")))throw Error("Supply exactly two reviewed full SHAs");
@@ -56,12 +76,13 @@ function cli(){
  const before=preflight();
  if(before.head!==head||before.main!==main||!(/^[a-f0-9]{40}$/.test(before.proposed_merge||""))||!Array.isArray(before.jobs)||before.jobs.length!==5||before.jobs.some(j=>!Number.isSafeInteger(j.job_id)||j.job_id<=0))throw Error("Invalid preflight");
  const commit=JSON.parse(get("/git/commits/"+before.proposed_merge));
- const logs=Object.fromEntries(before.jobs.map(j=>[j.job_id,get("/actions/jobs/"+j.job_id+"/logs")]));
+ const token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN||exec("gh",["auth","token","--hostname","github.com"]).trim();
+ const logs={};for(const j of before.jobs)logs[j.job_id]=await downloadJobLog(j.job_id,token);
  const result=verifyCheckout(before,commit,logs);
  result.negative_tests=negativeChecks(before,commit,logs);
  const after=preflight();
  if(JSON.stringify(before)!==JSON.stringify(after))throw Error("Release evidence changed during capture");
  console.log(JSON.stringify(result,null,2));
 }
-if(require.main===module){try{cli()}catch{console.error('CI_CHECKOUT_BLOCKED: unavailable, inconsistent or invalid checkout evidence');process.exitCode=1;}}
-module.exports={verifyCheckout,negativeChecks};
+if(require.main===module){cli().catch(()=>{console.error('CI_CHECKOUT_BLOCKED: unavailable, inconsistent or invalid checkout evidence');process.exitCode=1;});}
+module.exports={verifyCheckout,negativeChecks,downloadJobLog};
