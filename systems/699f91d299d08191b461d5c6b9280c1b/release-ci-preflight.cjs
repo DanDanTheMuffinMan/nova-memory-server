@@ -11,7 +11,7 @@ const validate = function validate(s,head,main){
  [443460207,".github/workflows/candidate-dependency-audit.yml",["audit"]]];
  const rid=1113740588;
  req(/^[a-f0-9]{40}$/.test(head)&&/^[a-f0-9]{40}$/.test(main),"Expected full SHAs required");
- function identity(x){const p=x.pr;req(x.main.commit.sha===main,"Main changed");req(p.number===22&&p.state==="open"&&p.draft===true&&p.merged===false&&p.auto_merge==null,"PR is not an open unmerged draft with auto-merge off");req(p.head.sha===head&&p.base.sha===main&&p.base.ref==="main"&&p.head.repo.id===rid&&p.base.repo.id===rid,"PR identity changed");req(/^[a-f0-9]{40}$/.test(p.merge_commit_sha||""),"No proposed merge SHA");return [p.head.ref,p.merge_commit_sha].join(":");}
+ function identity(x){const p=x.pr;req(x.main.commit.sha===main,"Main changed");req(p.number===22&&p.state==="open"&&p.draft===true&&p.merged===false&&p.auto_merge===null&&p.mergeable===true,"PR is not an explicitly mergeable open unmerged draft with auto-merge off");req(p.head.sha===head&&p.base.sha===main&&p.base.ref==="main"&&p.head.repo.id===rid&&p.base.repo.id===rid,"PR identity changed");req(/^[a-f0-9]{40}$/.test(p.merge_commit_sha||""),"No proposed merge SHA");return [p.head.ref,p.merge_commit_sha].join(":");}
  req(identity(s.before)===identity(s.after),"PR changed during capture");
  function select(page,id,path){
  req(Number.isInteger(page.total_count)&&page.total_count===page.workflow_runs.length&&page.total_count<100,"Incomplete or saturated run page");
@@ -38,6 +38,9 @@ const exercise = function exercise(s,head,main){
  ["main moved",x=>x.after.main.commit.sha="0".repeat(40)],
  ["PR moved",x=>x.after.pr.head.sha="0".repeat(40)],
  ["auto merge enabled",x=>x.before.pr.auto_merge={}],
+ ["auto merge evidence missing",x=>delete x.before.pr.auto_merge],
+ ["mergeability unknown",x=>x.before.pr.mergeable=null],
+ ["merge conflict",x=>x.before.pr.mergeable=false],
  ["missing workflow",x=>{x.runsBefore.workflow_runs=x.runsBefore.workflow_runs.filter(r=>r.workflow_id!==430097900);x.runsBefore.total_count=x.runsBefore.workflow_runs.length;}],
  ["push substituted",x=>x.runsBefore.workflow_runs.find(r=>r.workflow_id===430097900).event="push"],
  ["wrong base",x=>x.runsBefore.workflow_runs.find(r=>r.workflow_id===430097900).pull_requests[0].base.sha="0".repeat(40)],
@@ -56,7 +59,14 @@ function run(){
  const {execFileSync}=require("node:child_process");
  const [head,main,...extra]=process.argv.slice(2);
  if(extra.length||!(/^[a-f0-9]{40}$/.test(head||""))||!(/^[a-f0-9]{40}$/.test(main||"")))throw Error("Supply exactly two full reviewed SHAs");
- const get=p=>JSON.parse(execFileSync("gh",["api","--method","GET","repos/DanDanTheMuffinMan/nova-memory-server"+p],{encoding:"utf8",timeout:30000,maxBuffer:16*1024*1024,stdio:["ignore","pipe","ignore"]}));
+ const get=p=>{
+   try{
+     const raw=execFileSync("gh",["api","--method","GET","repos/DanDanTheMuffinMan/nova-memory-server"+p],{encoding:"utf8",timeout:30000,maxBuffer:16*1024*1024,stdio:["ignore","pipe","ignore"]});
+     const value=JSON.parse(raw);
+     if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Unexpected JSON shape");
+     return value;
+   }catch{throw Error("Read-only GitHub API response unavailable or invalid");}
+ };
  const identity=()=>({pr:get("/pulls/22"),main:get("/branches/main")});
  const path="/actions/runs?head_sha="+head+"&event=pull_request&per_page=100";
  const before=identity(),runsBefore=get(path),jobs={};
