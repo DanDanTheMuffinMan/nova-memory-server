@@ -1,0 +1,85 @@
+{
+  "date_utc": "2026-12-05T10:56:02Z",
+  "fingerprint": "UNOVA420/UNOVA|codex|current-head-consumer-integrity",
+  "head": "7c6715bb9fd9f964368977a01114804320e702e9",
+  "base": "12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+  "test_merge": "bbadcc42e18a0b465340cf1b36678fce49a4cd4f",
+  "codex_commit": "622a4cb400c6023d13965f0e09f49d1f3deb605a",
+  "ci": {
+    "runs": [
+      47507192595,
+      47507192562
+    ],
+    "conclusion": "success",
+    "jobs": [
+      145634052920,
+      145634051724,
+      145634052060,
+      145634052094,
+      145634052140
+    ],
+    "security_tests": {
+      "http": {
+        "passed": 58,
+        "failed": 0
+      },
+      "socket_restart": {
+        "passed": 3,
+        "failed": 0
+      },
+      "ambiguous_json_regressions": {
+        "passed": 5,
+        "failed": 0
+      }
+    },
+    "native_runner": "compiled and extracted package startup verified",
+    "raw_logs_inspected": [
+      145634052920,
+      145634052060
+    ]
+  },
+  "artifact": {
+    "id": 15927262122,
+    "expires_at": "2026-12-19T10:03:34Z",
+    "zip_bytes": 36473329,
+    "zip_sha256": "b0696a63ebd642a1f007e11809bfc87c837af7235884dba9074bb084cbaa77f0",
+    "zip_digest_matches_metadata_and_upload_log": true,
+    "zip_crc_pass": true,
+    "tar_sha256": "59c479275ab39aa5ddae6f231eb0ca6b0518c1a31da9ab63d1961e7be65b80f0",
+    "tar_sidecar_match": true,
+    "regular_file_members": 6,
+    "manifest": {
+      "codex": "bc5d84a0231d18fc1a5e1df7200a4d06697a00d606c837d74b61ee004029bcd6",
+      "LICENSE": "d17f227e4df5da1600391338865ce0f3055211760a36688f816941d58232d8dc",
+      "NOTICE": "9d71575ecfd9a843fc1677b0efb08053c6ba9fd686a0de1a6f5382fd3c220915",
+      "BUILD-INFO.txt": "baf47e23f4c0acbfcfbb16e78b4f3df9eb7818f32a2ef0005f7b70768c14e9c0",
+      "README.txt": "e6de30e15f99c37c9d840b84ae83ffe11576b0f1de8dbbedfb05576c76bd2385"
+    },
+    "manifest_matches": true,
+    "binary_digest_matches_native_log": true,
+    "binary_bytes": 121507344,
+    "architecture": "thin arm64 Mach-O",
+    "build_info_matches_current_head_merge_and_codex_pin": true,
+    "signature": {
+      "flags": "0x20002",
+      "version": "0x20400",
+      "ad_hoc": true,
+      "cms_present": false,
+      "page_size": 4096,
+      "code_pages_verified": 29435,
+      "mismatches": 0,
+      "tamper_negative_control": "passed"
+    }
+  },
+  "prior_disposition": "focused TESTED; exact-head hosted and consumer acceptance pending",
+  "current_disposition": "exact-head hosted and consumer integrity TESTED; consolidated not STAGING-READY",
+  "limitations": [
+    "Linux consumer did not execute Mach-O",
+    "ad-hoc signature is not publisher trust or notarization",
+    "both owned Macs offline",
+    "full memory status internal error; private status SSE 429",
+    "previous combined handoff stale; standalone registry inspector duplicate-name parity not yet validated"
+  ],
+  "next": "Align standalone registry inspector with current fail-closed duplicate decoded property-name handling; refresh combined policy handoff against verified artifact; require actual protected registry and native policy/smoke acceptance before staging readiness.",
+  "rollback": "Discard evidence-only commit or leave draft unmerged; no application, credentials, deployment, host, or automation changes."
+}
