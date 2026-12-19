@@ -1,0 +1,42 @@
+name: Isolated release preflight operator acceptance
+on:
+  push:
+    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/verify-pending-pr-integration-2026-11-06']
+    paths:
+      - '.github/workflows/isolated-release-preflight-operator.yml'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-checkout-preflight.cjs'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-preflight.cjs'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-log-transport.test.cjs'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/release-ci-preflight-cli.test.cjs'
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  operator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact workflow checkout and local CLI fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          node --version
+          gh --version
+          node --test systems/699f91d299d08191b461d5c6b9280c1b/release-ci-preflight-cli.test.cjs systems/699f91d299d08191b461d5c6b9280c1b/release-ci-log-transport.test.cjs
+      - name: Exercise actual authenticated read-only checkout preflight
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          node systems/699f91d299d08191b461d5c6b9280c1b/release-ci-checkout-preflight.cjs 981e4cd0af30a928b41aac40149a1acef4368d52 fd59785bbfc070b2f287689378ece54b78123fe5

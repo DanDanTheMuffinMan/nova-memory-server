@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "verified_date": "2026-12-02",
+  "fingerprint": "UNOVA420/UNOVA|legacy-token-reimport-after-partial-registry-loss|real-wire-acceptance",
+  "candidate": {
+    "head": "241cb03d7606abd38cb32258a95f67b0c20655ba",
+    "base": "12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+    "merge": "761756ce288f60d0b00721f05637fec33a3ead7d",
+    "pr": "https://github.com/UNOVA420/UNOVA/pull/19"
+  },
+  "runs": {
+    "security": 46868739848,
+    "compatibility": 46868739676
+  },
+  "jobs": [
+    {
+      "id": 143416953488,
+      "name": "build",
+      "conclusion": "success",
+      "log_length": 75557,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Require Node.js security acceptance scripts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Get pnpm store",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/cache@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install dependencies",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run lint",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run typecheck",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run HTTP security acceptance",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run Socket.IO and restart security acceptance",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/cache@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "evidence": [
+        "2026-12-02T11:11:49.6536446Z HEAD is now at 761756c Merge 241cb03d7606abd38cb32258a95f67b0c20655ba into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T11:12:04.7110775Z # tests 41",
+        "2026-12-02T11:12:04.7113782Z # pass 41",
+        "2026-12-02T11:12:04.7114059Z # fail 0",
+        "2026-12-02T11:12:04.7114627Z # skipped 0",
+        "2026-12-02T11:12:05.3584156Z # tests 1",
+        "2026-12-02T11:12:05.3586449Z # pass 1",
+        "2026-12-02T11:12:05.3586762Z # fail 0",
+        "2026-12-02T11:12:05.3587336Z # skipped 0",
+        "2026-12-02T11:12:05.9103956Z # started actual child PID 2798 port 41263",
+        "2026-12-02T11:12:06.0027396Z # stopped PID 2798 signal SIGTERM",
+        "2026-12-02T11:12:06.1661236Z # started actual child PID 2809 port 32879",
+        "2026-12-02T11:12:06.2421598Z # missing: 6 HTTP requests and 8 socket namespace admissions rejected; registry, encrypted store, key, marker and legacy file preserved",
+        "2026-12-02T11:12:06.2483322Z # stopped PID 2809 signal SIGTERM",
+        "2026-12-02T11:12:06.3706583Z # started actual child PID 2820 port 34863",
+        "2026-12-02T11:12:06.4257419Z # empty: 6 HTTP requests and 8 socket namespace admissions rejected; registry, encrypted store, key, marker and legacy file preserved",
+        "2026-12-02T11:12:06.4340900Z # stopped PID 2820 signal SIGTERM",
+        "2026-12-02T11:12:06.5550225Z # started actual child PID 2831 port 42895",
+        "2026-12-02T11:12:06.6049869Z # partial: 4 HTTP requests and 6 socket namespace admissions rejected; active credential works across all transports; registry and encrypted data preserved",
+        "2026-12-02T11:12:06.6300578Z # authorized recovery: original memory read, both transports delivered event, revoked credential denied on all three transports",
+        "2026-12-02T11:12:06.6346053Z # stopped PID 2831 signal SIGTERM",
+        "2026-12-02T11:12:07.0501830Z # tests 2",
+        "2026-12-02T11:12:07.0503012Z # pass 2",
+        "2026-12-02T11:12:07.0503403Z # fail 0",
+        "2026-12-02T11:12:07.0504532Z # skipped 0"
+      ]
+    },
+    {
+      "id": 143416953788,
+      "name": "offline-compatibility",
+      "conclusion": "success",
+      "log_length": 58526,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Remove checkout auth before executing project checks",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify submodule metadata is available without checkout auth",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Model routing and error boundaries",
+          "conclusion": "success"
+        },
+        {
+          "name": "Request compatibility and metadata health",
+          "conclusion": "success"
+        },
+        {
+          "name": "Actual caller behavior with fake clients",
+          "conclusion": "success"
+        },
+        {
+          "name": "Canvas proxy port recovery",
+          "conclusion": "success"
+        },
+        {
+          "name": "Canvas supervisor foreign-listener recovery",
+          "conclusion": "success"
+        },
+        {
+          "name": "Owned-host preflight regression suite on Linux",
+          "conclusion": "success"
+        },
+        {
+          "name": "Launcher port allocation regression suite on Linux",
+          "conclusion": "success"
+        },
+        {
+          "name": "Oboe listener lifecycle on Linux",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check Python syntax without importing runtime modules",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check shell syntax without starting services",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify portable instruction package",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "evidence": [
+        "2026-12-02T11:11:41.0489863Z HEAD is now at 761756c Merge 241cb03d7606abd38cb32258a95f67b0c20655ba into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T11:11:41.8255460Z Ran 11 tests in 0.002s",
+        "2026-12-02T11:11:41.9331864Z Ran 33 tests in 0.005s",
+        "2026-12-02T11:11:42.9943052Z Ran 17 tests in 0.878s",
+        "2026-12-02T11:11:51.1964374Z Ran 15 tests in 8.035s",
+        "2026-12-02T11:11:51.7681913Z Ran 10 tests in 0.443s",
+        "2026-12-02T11:11:52.7523163Z Ran 15 tests in 0.868s",
+        "2026-12-02T11:12:01.7757045Z Ran 63 tests in 8.949s",
+        "2026-12-02T11:12:01.8826160Z Ran 5 tests in 0.020s"
+      ]
+    },
+    {
+      "id": 143416954170,
+      "name": "codex-pinned-checkout",
+      "conclusion": "success",
+      "log_length": 90270,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify public Codex fork checkout at the committed gitlink",
+          "conclusion": "success"
+        },
+        {
+          "name": "Validate actual CI checkout with owned-host source preflight",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build pinned native Codex CLI without updating dependencies",
+          "conclusion": "success"
+        },
+        {
+          "name": "Smoke-test the compiled binary without account configuration",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package and verify the native Apple Silicon review binary",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Retain verified Apple Silicon review package",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "evidence": [
+        "2026-12-02T11:11:49.1610382Z HEAD is now at 761756c Merge 241cb03d7606abd38cb32258a95f67b0c20655ba into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T11:15:54.0699313Z \u001b[36;1mprintf 'Native binary: %s\\n' \"$description\"\u001b[0m",
+        "2026-12-02T11:15:54.1799096Z Native binary: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=b592501c398983697e6fa12e77e7cb449f1570bc, not stripped",
+        "2026-12-02T11:15:54.3326814Z codex-cli 0.0.0"
+      ]
+    },
+    {
+      "id": 143416954311,
+      "name": "codex-native-apple-silicon",
+      "conclusion": "success",
+      "log_length": 92718,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify public Codex fork checkout at the committed gitlink",
+          "conclusion": "success"
+        },
+        {
+          "name": "Validate actual CI checkout with owned-host source preflight",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build pinned native Codex CLI without updating dependencies",
+          "conclusion": "success"
+        },
+        {
+          "name": "Smoke-test the compiled binary without account configuration",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package and verify the native Apple Silicon review binary",
+          "conclusion": "success"
+        },
+        {
+          "name": "Retain verified Apple Silicon review package",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "evidence": [
+        "2026-12-02T11:12:04.0951190Z HEAD is now at 761756c Merge 241cb03d7606abd38cb32258a95f67b0c20655ba into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T11:14:11.6726350Z \u001b[36;1mprintf 'Native binary: %s\\n' \"$description\"\u001b[0m",
+        "2026-12-02T11:14:11.7168290Z Native binary: Mach-O 64-bit executable arm64",
+        "2026-12-02T11:14:11.8816650Z codex-cli 0.0.0",
+        "2026-12-02T11:14:16.6956150Z codex: OK",
+        "2026-12-02T11:14:16.6956480Z LICENSE: OK",
+        "2026-12-02T11:14:16.6956740Z NOTICE: OK",
+        "2026-12-02T11:14:16.6956980Z BUILD-INFO.txt: OK",
+        "2026-12-02T11:14:16.6957190Z README.txt: OK",
+        "2026-12-02T11:14:18.2569700Z SHA256 digest of uploaded artifact zip is 3cc904809fb53dc08842dcf2ea0005885c6bbe74f301c7b23930872700c8a3a8",
+        "2026-12-02T11:14:18.6540740Z Artifact codex-macos-arm64-241cb03d7606abd38cb32258a95f67b0c20655ba has been successfully uploaded! Final size is 36473332 bytes. Artifact ID is 15597871870"
+      ]
+    },
+    {
+      "id": 143416954506,
+      "name": "canvas-native-owner",
+      "conclusion": "success",
+      "log_length": 41422,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Owned-host preflight regression suite on native macOS",
+          "conclusion": "success"
+        },
+        {
+          "name": "Launcher port allocation regression suite on native macOS",
+          "conclusion": "success"
+        },
+        {
+          "name": "Oboe listener lifecycle on native macOS",
+          "conclusion": "success"
+        },
+        {
+          "name": "Native disposable LaunchAgent install, admission and restart acceptance",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install pinned Flask runtime for real Canvas acceptance",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify native Canvas listener ownership and stable recovery through the real Flask bridge",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "evidence": [
+        "2026-12-02T11:11:43.4037110Z HEAD is now at 761756c Merge 241cb03d7606abd38cb32258a95f67b0c20655ba into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T11:11:45.5391130Z Ran 15 tests in 1.389s",
+        "2026-12-02T11:11:56.4655880Z Ran 63 tests in 10.828s",
+        "2026-12-02T11:11:56.6234280Z Ran 5 tests in 0.028s",
+        "2026-12-02T11:12:02.7517770Z Ran 10 tests in 3.954s"
+      ]
+    }
+  ],
+  "artifact": {
+    "id": 15597871870,
+    "digest": "sha256:3cc904809fb53dc08842dcf2ea0005885c6bbe74f301c7b23930872700c8a3a8",
+    "size": 36473332,
+    "expires": "2026-12-16T11:14:17Z",
+    "consumer_download_verified": false
+  },
+  "disposition": {
+    "previous": "PATCHED",
+    "current": "INTEGRATED (hosted regression gate)",
+    "consolidated": "TESTED",
+    "owned_host": "unverified",
+    "limitations": [
+      "synthetic credentials and disposable hosted environments only",
+      "no live inference",
+      "no independent download of latest artifact",
+      "no production merge or deployment"
+    ],
+    "next": "Read-only owned-host preflight and isolated exact-head native execution; obtain explicit approval before rollout."
+  }
+}

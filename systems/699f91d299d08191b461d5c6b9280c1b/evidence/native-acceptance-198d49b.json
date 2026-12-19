@@ -1,0 +1,365 @@
+{
+  "date": "2026-12-02",
+  "fingerprint": "UNOVA420/UNOVA|exact-head-native-compatibility|198d49b794249da3f7b6e0a87a7e15f6830ac388",
+  "repository": "UNOVA420/UNOVA",
+  "pr": 19,
+  "head": "198d49b794249da3f7b6e0a87a7e15f6830ac388",
+  "base": "12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+  "synthetic_merge": "b9b23689c3adddad89fd739f28636a9b33dff522",
+  "workflow_runs": [
+    {
+      "id": 46837229659,
+      "name": "Astra compatibility",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 46837229652,
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "native_jobs": [
+    {
+      "id": 143308591233,
+      "name": "canvas-native-owner",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Owned-host preflight regression suite on native macOS",
+          "conclusion": "success"
+        },
+        {
+          "name": "Launcher port allocation regression suite on native macOS",
+          "conclusion": "success"
+        },
+        {
+          "name": "Oboe listener lifecycle on native macOS",
+          "conclusion": "success"
+        },
+        {
+          "name": "Native disposable LaunchAgent install, admission and restart acceptance",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install pinned Flask runtime for real Canvas acceptance",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify native Canvas listener ownership and stable recovery through the real Flask bridge",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 143308591496,
+      "name": "codex-pinned-checkout",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify public Codex fork checkout at the committed gitlink",
+          "conclusion": "success"
+        },
+        {
+          "name": "Validate actual CI checkout with owned-host source preflight",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build pinned native Codex CLI without updating dependencies",
+          "conclusion": "success"
+        },
+        {
+          "name": "Smoke-test the compiled binary without account configuration",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package and verify the native Apple Silicon review binary",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Retain verified Apple Silicon review package",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 143308591525,
+      "name": "codex-native-apple-silicon",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify public Codex fork checkout at the committed gitlink",
+          "conclusion": "success"
+        },
+        {
+          "name": "Validate actual CI checkout with owned-host source preflight",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build pinned native Codex CLI without updating dependencies",
+          "conclusion": "success"
+        },
+        {
+          "name": "Smoke-test the compiled binary without account configuration",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package and verify the native Apple Silicon review binary",
+          "conclusion": "success"
+        },
+        {
+          "name": "Retain verified Apple Silicon review package",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 143308591577,
+      "name": "offline-compatibility",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Remove checkout auth before executing project checks",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify submodule metadata is available without checkout auth",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Model routing and error boundaries",
+          "conclusion": "success"
+        },
+        {
+          "name": "Request compatibility and metadata health",
+          "conclusion": "success"
+        },
+        {
+          "name": "Actual caller behavior with fake clients",
+          "conclusion": "success"
+        },
+        {
+          "name": "Canvas proxy port recovery",
+          "conclusion": "success"
+        },
+        {
+          "name": "Canvas supervisor foreign-listener recovery",
+          "conclusion": "success"
+        },
+        {
+          "name": "Owned-host preflight regression suite on Linux",
+          "conclusion": "success"
+        },
+        {
+          "name": "Launcher port allocation regression suite on Linux",
+          "conclusion": "success"
+        },
+        {
+          "name": "Oboe listener lifecycle on Linux",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check Python syntax without importing runtime modules",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check shell syntax without starting services",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify portable instruction package",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "source_log_extracts": [
+    {
+      "job_id": 143308591233,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46837229659/job/143308591233",
+      "log_character_count": 41421,
+      "observed_lines": [
+        "2026-12-02T07:59:51.1216400Z HEAD is now at b9b2368 Merge 198d49b794249da3f7b6e0a87a7e15f6830ac388 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T07:59:53.2279670Z Ran 15 tests in 1.331s",
+        "2026-12-02T07:59:53.2279880Z OK",
+        "2026-12-02T08:00:02.8756640Z Ran 63 tests in 9.569s",
+        "2026-12-02T08:00:02.8756780Z OK",
+        "2026-12-02T08:00:02.9843110Z Ran 5 tests in 0.021s",
+        "2026-12-02T08:00:02.9843290Z OK",
+        "2026-12-02T08:00:02.9949110Z ##[group]Run python -I -B tests/native_launchagent_acceptance.py",
+        "2026-12-02T08:00:02.9949430Z \u001b[36;1mpython -I -B tests/native_launchagent_acceptance.py\u001b[0m",
+        "2026-12-02T08:00:05.8516180Z ok",
+        "2026-12-02T08:00:07.0118840Z test_native_owner_recovery_and_stability (test_canvas_supervisor.CanvasSupervisorTests.test_native_owner_recovery_and_stability) ... ok",
+        "2026-12-02T08:00:09.1916530Z ok",
+        "2026-12-02T08:00:09.2068170Z Ran 10 tests in 3.931s",
+        "2026-12-02T08:00:09.2068320Z OK"
+      ]
+    },
+    {
+      "job_id": 143308591496,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46837229659/job/143308591496",
+      "log_character_count": 90453,
+      "observed_lines": [
+        "2026-12-02T07:59:35.9357892Z HEAD is now at b9b2368 Merge 198d49b794249da3f7b6e0a87a7e15f6830ac388 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T07:59:36.0655529Z \u001b[36;1mprintf 'Codex checkout verified: %s\\n' \"$expected\"\u001b[0m",
+        "2026-12-02T07:59:38.2426702Z Codex checkout verified: 622a4cb400c6023d13965f0e09f49d1f3deb605a",
+        "2026-12-02T08:03:20.1440843Z \u001b[36;1mprintf 'Native binary: %s\\n' \"$description\"\u001b[0m",
+        "2026-12-02T08:03:20.2226959Z Native binary: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=7c8e3fcf833fd6a3db2221890d11d6f0a834700d, not stripped",
+        "2026-12-02T08:03:20.3725719Z codex-cli 0.0.0"
+      ]
+    },
+    {
+      "job_id": 143308591525,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46837229659/job/143308591525",
+      "log_character_count": 93896,
+      "observed_lines": [
+        "2026-12-02T07:59:38.6847130Z HEAD is now at b9b2368 Merge 198d49b794249da3f7b6e0a87a7e15f6830ac388 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T07:59:38.9326880Z \u001b[36;1mprintf 'Codex checkout verified: %s\\n' \"$expected\"\u001b[0m",
+        "2026-12-02T07:59:42.2234280Z Codex checkout verified: 622a4cb400c6023d13965f0e09f49d1f3deb605a",
+        "2026-12-02T08:01:49.4678460Z \u001b[36;1mprintf 'Native binary: %s\\n' \"$description\"\u001b[0m",
+        "2026-12-02T08:01:49.5108170Z Native binary: Mach-O 64-bit executable arm64",
+        "2026-12-02T08:01:49.7733330Z codex-cli 0.0.0",
+        "2026-12-02T08:01:54.0796650Z codex-macos-arm64.tar.gz: OK",
+        "2026-12-02T08:01:54.6723270Z codex: OK",
+        "2026-12-02T08:01:54.6723870Z LICENSE: OK",
+        "2026-12-02T08:01:54.6724290Z NOTICE: OK",
+        "2026-12-02T08:01:54.6724620Z BUILD-INFO.txt: OK",
+        "2026-12-02T08:01:54.6725630Z README.txt: OK",
+        "2026-12-02T08:01:56.2479530Z SHA256 digest of uploaded artifact zip is 3d07b7fe58b47b6720e93ece3e594287d52f05484e9ae51631e9dda8ca0790d7",
+        "2026-12-02T08:01:56.6244510Z Artifact codex-macos-arm64-198d49b794249da3f7b6e0a87a7e15f6830ac388.zip successfully finalized. Artifact ID 15583885035"
+      ]
+    },
+    {
+      "job_id": 143308591577,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46837229659/job/143308591577",
+      "log_character_count": 58526,
+      "observed_lines": [
+        "2026-12-02T07:59:27.5826493Z HEAD is now at b9b2368 Merge 198d49b794249da3f7b6e0a87a7e15f6830ac388 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+        "2026-12-02T07:59:28.2664226Z Ran 11 tests in 0.003s",
+        "2026-12-02T07:59:28.2665578Z OK",
+        "2026-12-02T07:59:28.4237445Z Ran 33 tests in 0.007s",
+        "2026-12-02T07:59:28.4238363Z OK",
+        "2026-12-02T07:59:29.6050994Z Ran 17 tests in 0.969s",
+        "2026-12-02T07:59:29.6051850Z OK",
+        "2026-12-02T07:59:37.9606706Z Ran 15 tests in 8.137s",
+        "2026-12-02T07:59:37.9612349Z OK",
+        "2026-12-02T07:59:38.4919730Z test_native_owner_recovery_and_stability (test_canvas_supervisor.CanvasSupervisorTests.test_native_owner_recovery_and_stability) ... skipped 'native process ownership acceptance runs explicitly'",
+        "2026-12-02T07:59:38.5921985Z Ran 10 tests in 0.472s",
+        "2026-12-02T07:59:39.3079319Z Ran 15 tests in 0.607s",
+        "2026-12-02T07:59:39.3080024Z OK",
+        "2026-12-02T07:59:49.3888367Z Ran 63 tests in 9.980s",
+        "2026-12-02T07:59:49.3889283Z OK",
+        "2026-12-02T07:59:49.5077742Z Ran 5 tests in 0.023s",
+        "2026-12-02T07:59:49.5078516Z OK"
+      ]
+    }
+  ],
+  "artifact": {
+    "id": 15583885035,
+    "name": "codex-macos-arm64-198d49b794249da3f7b6e0a87a7e15f6830ac388",
+    "size_in_bytes": 36473317,
+    "digest": "sha256:3d07b7fe58b47b6720e93ece3e594287d52f05484e9ae51631e9dda8ca0790d7",
+    "created_at": "2026-12-02T08:01:56Z",
+    "expires_at": "2026-12-16T08:01:55Z",
+    "download": "https://github.com/UNOVA420/UNOVA/actions/runs/46837229659/artifacts/15583885035",
+    "independent_download_verified": false
+  },
+  "acceptance": {
+    "hosted_native": "TESTED",
+    "owned_host": "UNVERIFIED",
+    "consolidated": "TESTED",
+    "merge_authorized": false
+  },
+  "limitations": [
+    "No owned-host runtime or model inference validation",
+    "No consumer download verification of new artifact",
+    "Previous owned-Mac package is pinned to earlier build; not represented as this artifact",
+    "No production merge or deployment"
+  ],
+  "rollback": "Leave review branch unmerged; evidence-only receipt can be reverted on isolated memory review branch."
+}

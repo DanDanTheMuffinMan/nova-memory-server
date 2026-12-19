@@ -1,0 +1,34 @@
+# Plan-only, new isolated service. Never adopt the existing production service.
+# Blueprint autoSync must be false. Approve only after explicit review.
+# Dedicated key: operator supplies 64 lowercase hex characters, never commit it.
+services:
+  - type: web
+    name: unova-auth-only-staging
+    runtime: node
+    repo: https://github.com/DanDanTheMuffinMan/nova-memory-server
+    branch: systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25
+    region: virginia
+    plan: free
+    autoDeployTrigger: 'off'
+    buildCommand: 'NODE_ENV=production npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund'
+    startCommand: node start-render-staging.js
+    healthCheckPath: /openapi.json
+    envVars:
+      - key: NODE_VERSION
+        value: '22.23.5'
+      - key: NOVA_STAGING_ONLY
+        value: '1'
+      - key: NOVA_STAGING_EXPECTED_SHA
+        value: '981e4cd0af30a928b41aac40149a1acef4368d52'
+      - key: NOVA_STAGING_RENDER_SERVICE_ID
+        fromService:
+          name: unova-auth-only-staging
+          type: web
+          envVarKey: RENDER_SERVICE_ID
+      - key: NOVA_STAGING_ORIGIN
+        fromService:
+          name: unova-auth-only-staging
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NOVA_STAGING_API_KEY
+        sync: false
