@@ -75,9 +75,11 @@ loopback so only the tunnel can reach it.
 
 A ChatGPT plugin can include a custom MCP server, but ChatGPT only authenticates with
 OAuth 2.1 (PKCE, protected-resource metadata) or no auth at all. It cannot send a static
-bearer token. Because Nova's tools write personal memory, running them with no auth on a
-public tunnel is not safe. Until an OAuth layer is added in front of `/mcp`, use Nova in
-ChatGPT through Claude/Codex, or keep the plugin to the skill and reference files only.
+bearer token. Because Nova's tools write personal memory, do not run them with no auth on
+a public tunnel. For ChatGPT, use UNOVA's `apps/chatgpt-memory` MCP app, which already
+implements ChatGPT's OAuth flow, and add the `nova-continuity` skill and reference files
+to the same personal plugin. Note that it reads UNOVA's federated memory layers, not this
+server's store yet (see `docs/nova/continuity.md` in the UNOVA repo).
 Source: <https://developers.openai.com/plugins/build/auth>.
 
 ## 3. Check it works
