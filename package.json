@@ -1,15 +1,19 @@
 {
   "name": "nova-memory-server",
   "version": "1.0.0",
-  "description": "Backend API for Nova's memory and journal storage",
+  "description": "Nova's memory and journal server, with an MCP server for assistant continuity",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "mcp": "node mcp-server.js",
+    "mcp:http": "node mcp-server.js --http",
+    "test:mcp": "node test-mcp.js",
     "export-schema": "node export-openapi.js"
   },
   "dependencies": {
-    "@nut-tree-fork/nut-js": "^4.2.6",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@notionhq/client": "^2.2.15",
+    "@nut-tree-fork/nut-js": "^4.2.6",
     "axios": "^1.13.2",
     "cors": "^2.8.5",
     "express": "^4.18.2",
@@ -17,6 +21,7 @@
     "multer": "^2.0.2",
     "screenshot-desktop": "^1.15.3",
     "socket.io": "^4.8.3",
-    "socket.io-client": "^4.8.3"
+    "socket.io-client": "^4.8.3",
+    "zod": "^4.6.7"
   }
 }

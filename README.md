@@ -1,40 +1,23 @@
 # Nova Memory Server
 
-Express-based backend for storing and retrieving user memory, journal entries, and providing computer peripheral control and media capture capabilities for Nova (custom GPT) and AI agents.
+Express-based backend that stores Nova's memory and journal, with optional Notion sync,
+plus local peripheral control and media capture for UNOVA's own agents.
 
-## 🚀 Quick Start with Custom GPT
+## 🧠 Nova continuity (replaces the Nova custom GPT)
 
-Want to give your ChatGPT the ability to control your computer, capture screenshots, and remember things? 
+OpenAI retired custom GPTs and their Actions on 2026-12-11. Nova's memory now reaches
+assistants through an MCP server (`mcp-server.js`), so the same memory works in Claude,
+Codex, Cursor and any other MCP client, and it survives restarts when `NOVA_DATA_FILE` is set.
 
-**See [CUSTOM_GPT_SETUP.md](CUSTOM_GPT_SETUP.md) for complete setup instructions!**
-
-### 📋 Copy-paste message for Codex/ChatGPT
-Give the following message to your coding agent (Codex/ChatGPT) so it follows the README steps precisely:
-
-```
-You are my setup agent for the nova-memory-server project. Execute every step exactly as written in README.md:
-1) Run `npm install` in the repository root.
-2) Start the server with `npm start`.
-3) If external access is needed, open an HTTPS tunnel to port 3000 (e.g., `ngrok http 3000`) and capture the HTTPS base URL as {BASE_URL}.
-4a) If you have a tunnel, import the OpenAPI schema from {BASE_URL}/openapi.json (or run `node export-openapi.js {BASE_URL}` to embed it, then import).
-4b) If you do not have a tunnel yet, run `node export-openapi.js`, then set `servers[0].url` in the exported JSON to your HTTPS tunnel before importing.
-5) Ask me for any missing values—specifically the tunnel {BASE_URL}, Notion tokens/DB IDs, and UNOVA webhook/API settings—rather than inventing them.
-6) Confirm completion by reporting the server status and the base URL used, then provide a short example prompt (e.g., “Store this in memory: my Wi-Fi is NovaNet”).
+```bash
+npm install
+NOVA_DATA_FILE="$HOME/.unova/nova-memory.json" npm start   # memory server on :3000
+claude mcp add nova-continuity -- node "$PWD/mcp-server.js"  # or any MCP client, see setup guide
 ```
 
-Quick overview:
-1. `npm install && npm start` - Start the server
-2. `ngrok http 3000` - Expose to the internet (or use the export script)
-3. Import the OpenAPI schema into your Custom GPT Actions
-4. Start chatting with an AI that can see and control your computer!
-
-### 🔌 Reconnect your Nova Custom GPT (quick steps)
-1. Start the server: `npm start`
-2. Open a tunnel: `ngrok http 3000` (or any HTTPS tunnel) and copy the HTTPS URL
-3. In GPT Builder → Actions → **Import from URL**, paste your ngrok HTTPS URL with `/openapi.json` appended (for example, `https://abc123.ngrok-free.app/openapi.json`), then click **Import**
-4. Save the GPT and try a prompt like 'Store this in memory: my Wi-Fi is NovaNet'
-
-- **No tunnel?** Run `node export-openapi.js` to export the schema. Before pasting `openapi.json` into the Actions schema editor, update the `servers[0].url` to a reachable HTTPS URL (e.g., your tunnel). If you already have a tunnel, you can instead run `node export-openapi.js https://abc123.ngrok-free.app` and paste that JSON directly.
+**Full setup, including remote access and the ChatGPT plugin limits: [NOVA_PLUGIN_SETUP.md](NOVA_PLUGIN_SETUP.md).**
+The Nova persona and memory rules that used to live in the GPT's instructions are now the
+skill in [`plugin/nova/`](plugin/nova/).
 
 ## Core Features
 
@@ -89,8 +72,8 @@ Connect to WebSocket server at `ws://localhost:3000`
 - `screen-frame` event receives `{ image: base64, timestamp }` - Screen frame data
 - `stream-error` event receives `{ error }` - Stream error notifications
 
-### OpenAPI Schema for Custom GPTs
-- GET `/openapi.json` - Live schema you can import directly in ChatGPT/VS Code actions
+### OpenAPI Schema (legacy)
+- GET `/openapi.json` - Live schema for plain HTTP clients. Custom GPT Actions are retired; assistants should use `mcp-server.js`.
 
 ## Installation
 

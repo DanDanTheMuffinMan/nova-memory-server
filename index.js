@@ -50,10 +50,42 @@ if (hasDisplay) {
   peripheralControlAvailable = false;
 }
 
-// In-memory data store
-const memoryStore = {};
-const journalStore = {};
+// Data store. Memory and journal entries live in process memory and, when
+// NOVA_DATA_FILE is set, are also saved to that JSON file so Nova's continuity
+// survives restarts. Media stays in process memory only.
+const fs = require('fs');
+const path = require('path');
+const dataFile = process.env.NOVA_DATA_FILE ? path.resolve(process.env.NOVA_DATA_FILE) : null;
+
+const loadStores = () => {
+  if (!dataFile || !fs.existsSync(dataFile)) return { memory: {}, journal: {} };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+    const pick = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+    return { memory: pick(parsed.memory), journal: pick(parsed.journal) };
+  } catch (error) {
+    // Refuse to start over a file we cannot read, rather than overwrite it.
+    console.error(`Could not read NOVA_DATA_FILE ${dataFile}: ${error.message}`);
+    process.exit(1);
+  }
+};
+
+const loadedStores = loadStores();
+const memoryStore = loadedStores.memory;
+const journalStore = loadedStores.journal;
 const mediaStore = {}; // Store uploaded media references
+
+const persistStores = () => {
+  if (!dataFile) return;
+  try {
+    fs.mkdirSync(path.dirname(dataFile), { recursive: true });
+    const tmp = `${dataFile}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ memory: memoryStore, journal: journalStore }, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, dataFile);
+  } catch (error) {
+    console.error(`Could not save NOVA_DATA_FILE ${dataFile}: ${error.message}`);
+  }
+};
 
 const notionConfig = {
   token: process.env.NOTION_TOKEN,
@@ -320,7 +352,7 @@ const sendUnovaEvent = async ({ payload, overrides }) => {
   }
 };
 
-// Lightweight OpenAPI schema for Custom GPT / action import
+// Lightweight OpenAPI schema for plain HTTP clients
 const getOpenApiSpec = (serverUrl) => ({
   openapi: '3.0.0',
   info: {
@@ -1117,6 +1149,7 @@ app.post('/memory', async (req, res) => {
   if (!memoryStore[userId]) memoryStore[userId] = [];
   const createdAt = new Date().toISOString();
   memoryStore[userId].push({ topic, value, createdAt });
+  persistStores();
   
   const response = { success: true };
   if (syncToNotion) {
@@ -1149,6 +1182,7 @@ app.post('/journal', async (req, res) => {
   if (!journalStore[userId]) journalStore[userId] = [];
   const createdAt = new Date().toISOString();
   journalStore[userId].push({ title, content, createdAt });
+  persistStores();
   
   const response = { success: true };
   if (syncToNotion) {
@@ -1219,7 +1253,8 @@ app.post('/notion/journal', async (req, res) => {
   }
 });
 
-// GET /openapi.json - Serve schema for Custom GPT actions
+// GET /openapi.json - OpenAPI schema for plain HTTP clients (legacy; custom GPT
+// Actions were retired on 2026-12-11, use mcp-server.js for assistants)
 app.get('/openapi.json', (req, res) => {
   const serverUrl = `${req.protocol}://${req.get('host')}`;
   res.json(getOpenApiSpec(serverUrl));
@@ -1605,6 +1640,7 @@ app.post('/bridge/entry', async (req, res) => {
       if (!memoryStore[userId]) memoryStore[userId] = [];
       storedEntry = { topic, value, createdAt: new Date().toISOString() };
       memoryStore[userId].push(storedEntry);
+      persistStores();
       notionTitle = title || topic;
       notionContent = value;
     } else if (entryType === 'journal') {
@@ -1614,6 +1650,7 @@ app.post('/bridge/entry', async (req, res) => {
       if (!journalStore[userId]) journalStore[userId] = [];
       storedEntry = { title, content, createdAt: new Date().toISOString() };
       journalStore[userId].push(storedEntry);
+      persistStores();
       notionTitle = title;
       notionContent = content;
     } else {

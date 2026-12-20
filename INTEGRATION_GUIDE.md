@@ -1,6 +1,6 @@
-# Nova Memory Server - Integration Guide for Custom GPTs and AI Agents
+# Nova Memory Server - Integration Guide for AI Agents
 
-This guide explains how to integrate Nova Memory Server's peripheral control and media capture capabilities with your Custom GPT, AI agent, or automation workflow.
+This guide explains how to integrate Nova Memory Server's peripheral control and media capture capabilities with an AI agent, an MCP client, or an automation workflow.
 
 ## Quick Start
 
@@ -37,61 +37,12 @@ This guide explains how to integrate Nova Memory Server's peripheral control and
 
 ## Integration Patterns
 
-### Pattern 1: Custom GPT with Actions
+### Pattern 1: Assistant memory over MCP
 
-Configure your Custom GPT with these action schemas:
-
-```yaml
-openapi: 3.0.0
-info:
-  title: Nova Memory Server API
-  version: 1.0.0
-servers:
-  - url: http://localhost:3000
-paths:
-  /control/keyboard/type:
-    post:
-      operationId: typeText
-      summary: Type text using keyboard
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                text:
-                  type: string
-                  description: Text to type
-              required: [text]
-  /control/mouse/move:
-    post:
-      operationId: moveMouse
-      summary: Move mouse cursor
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                x:
-                  type: integer
-                y:
-                  type: integer
-                smooth:
-                  type: boolean
-  /capture/screen:
-    get:
-      operationId: captureScreen
-      summary: Capture screenshot
-      parameters:
-        - name: format
-          in: query
-          schema:
-            type: string
-            enum: [png, jpg]
-```
+Custom GPT Actions were retired on 2026-12-11. Assistants (Claude, Codex, Cursor, a
+ChatGPT plugin with OAuth) connect to `mcp-server.js`, which exposes
+`nova_continuity_brief`, `nova_recall`, `nova_remember`, `nova_journal_read` and
+`nova_journal_write`. See [NOVA_PLUGIN_SETUP.md](NOVA_PLUGIN_SETUP.md).
 
 ### Pattern 2: AI Agent with Screen Monitoring
 
