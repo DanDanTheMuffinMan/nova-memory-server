@@ -1,0 +1,45 @@
+{
+  "fingerprint": "UNOVA|message-memory|live-index-freshness",
+  "observed_at": "2026-12-07T17:55:05-06:00",
+  "time_basis": "Same-day server-reported index timestamp; checks performed in the current run",
+  "prior": "Intermittent full connector failures; prior private status rate limit",
+  "validation": {
+    "full_status": "success",
+    "private_archive_status": "success",
+    "archive_and_cache_counts_agree": true,
+    "total_equals_archive_plus_live": true,
+    "latest_index_record_same_day": true,
+    "recent_ids": {
+      "requested": 1,
+      "returned": 1,
+      "privacyMode": "ids-only",
+      "fetchRequiredForContent": true
+    },
+    "recent": {
+      "requested": 1,
+      "returned": 1,
+      "privacyMode": "metadata-only",
+      "fetchRequiredForContent": true
+    },
+    "fetch_compatibility_alias": {
+      "selector": "recent_ids:10",
+      "returned": 10,
+      "privacyMode": "ids-only",
+      "fetchRequiredForContent": true
+    },
+    "index_record_fields": [
+      "id",
+      "timestamp",
+      "source"
+    ]
+  },
+  "disposition": "Read-only metadata path recovered and compatibility route exercised; TESTED, intermittent reliability remains open",
+  "limits": [
+    "No raw message bodies, contact data, opaque identifiers, archive counts or local paths retained in this artifact",
+    "No proof of complete ingestion, native host availability, sustained uptime, message authenticity or raw-access approval",
+    "No repair or deployment performed"
+  ],
+  "acceptance": "All three read-only index routes return only metadata, with content requiring a separate fetch; aggregate counts reconcile and current-day timestamp is returned",
+  "next": "Use the recovered metadata path when appropriate; investigate recurrent failures using authorized host or service diagnostics once available. Keep staging and production gates separate.",
+  "rollback": "Revert this evidence-only commit on the isolated ledger branch; no runtime state changed."
+}

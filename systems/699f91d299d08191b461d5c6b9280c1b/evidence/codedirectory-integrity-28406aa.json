@@ -1,0 +1,34 @@
+{
+  "verified_at_utc": "2026-12-03T01:57:47.671998+00:00",
+  "candidate": "28406aad79204290907196d31e00033ffa175e52",
+  "test_merge": "16cc2044aa7e043d9687d406ca316a995d184f74",
+  "artifact_id": 15647436460,
+  "outer_sha256": "059ad92e87b86f64ef4fa4fb01d1ead26c26195e3d1d071452a2cbc42e6d4722",
+  "github_zip_sha256": "a8df53f81fc9f8a3055ab108fe0c28bf89d342af942777fe7f24c6ea10ca68a4",
+  "binary_sha256": "dca0d26149d0d898c371f268b0b54de72aa54d532b64b17551d4a8dcbdde1aa7",
+  "build_info": "codex_commit=622a4cb400c6023d13965f0e09f49d1f3deb605a\nunova_pr_head=28406aad79204290907196d31e00033ffa175e52\nunova_test_merge=16cc2044aa7e043d9687d406ca316a995d184f74\nrust_host=aarch64-apple-darwin\nrust_toolchain=1.90.0\nbuild_profile=dev\n",
+  "signature_offset": 120565280,
+  "signature_length": 942064,
+  "signature_slots": [
+    {
+      "type": 0,
+      "magic": "0xfade0c02",
+      "length": 942040
+    }
+  ],
+  "codedirectory_version": "0x20400",
+  "codedirectory_flags": "0x20002",
+  "ad_hoc": true,
+  "cms_slot_present": false,
+  "code_limit": 120565280,
+  "page_size": 4096,
+  "page_hashes_verified": 29435,
+  "page_hash_mismatches": 0,
+  "tampered_page_rejected": true,
+  "native_policy_verified": false,
+  "native_smoke_verified": false,
+  "publisher_identity_verified": false,
+  "notarization_verified": false,
+  "launch_authorized": false,
+  "disposition": "Exact-head embedded code-page integrity TESTED; ad hoc only, not a trusted release-signature receipt. Existing package unchanged. Actual system policy decision remains unverified."
+}

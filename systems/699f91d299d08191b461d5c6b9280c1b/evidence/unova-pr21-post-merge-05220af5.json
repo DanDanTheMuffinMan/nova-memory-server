@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "observed_utc": "2026-12-21T21:59:59Z",
+  "fingerprint": "UNOVA420/UNOVA|consolidated-pr21|post-merge-integration",
+  "repository": "UNOVA420/UNOVA",
+  "pull_request": 21,
+  "prior_stage": "STAGING-READY",
+  "current_stage": "INTEGRATED",
+  "merge": {
+    "sha": "05220af55f78cbc3e97c51745985db594271b57d",
+    "timestamp_utc": "2026-12-21T21:57:07Z",
+    "github_signature_verified": true,
+    "parents": [
+      "e3ced780ba136b0b9463c156c7b0e4f55548d335",
+      "115b2b29d85598f423f95b1166c180f347cac063"
+    ],
+    "accepted_head": "115b2b29d85598f423f95b1166c180f347cac063",
+    "main_tree": "3e43b8ef6cb7da4f4b6745f693de19b5ffa7249d",
+    "accepted_tree": "3e43b8ef6cb7da4f4b6745f693de19b5ffa7249d",
+    "compare_changed_paths": 0,
+    "pr_state": "closed",
+    "merged": true,
+    "performed_by_this_run": false,
+    "approval_inferred": false
+  },
+  "push_acceptance": {
+    "head": "05220af55f78cbc3e97c51745985db594271b57d",
+    "branch": "main",
+    "runs": [
+      {
+        "id": 50908775481,
+        "name": "CI",
+        "conclusion": "success",
+        "updated_at": "2026-12-21T21:58:05Z",
+        "jobs": [
+          {
+            "id": 157147757538,
+            "name": "build",
+            "conclusion": "success",
+            "checkout_sha_verified_in_log": true,
+            "log_characters": 90629,
+            "node_test_pass_counts": [
+              64,
+              3,
+              2
+            ],
+            "node_test_fail_counts": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "id": 50908775532,
+        "name": "Astra compatibility",
+        "conclusion": "success",
+        "updated_at": "2026-12-21T21:58:06Z",
+        "jobs": [
+          {
+            "id": 157147758377,
+            "name": "offline-compatibility",
+            "conclusion": "success",
+            "checkout_sha_verified_in_log": true,
+            "log_characters": 73249,
+            "caller_tests": 51,
+            "caller_seconds": 5.688
+          },
+          {
+            "id": 157147760288,
+            "name": "matrix.check",
+            "conclusion": "skipped"
+          },
+          {
+            "id": 157147760595,
+            "name": "canvas-native-owner",
+            "conclusion": "skipped"
+          }
+        ]
+      }
+    ]
+  },
+  "protection": {
+    "main_protected": false,
+    "required_checks_enforcement": "off",
+    "rulesets_read": "HTTP 403 plan/visibility restriction",
+    "prior_guard_authorization": false
+  },
+  "limitations": [
+    "No production runtime, owned-host native admission, inference or fresh ingestion verified.",
+    "Native jobs were skipped on main push; prior PR native CI is historical, not fresh push evidence.",
+    "No approval inferred from a successful GitHub merge.",
+    "No merge, deployment, credential, setting or automation change by this run."
+  ],
+  "next_acceptance": "On an authorized connected owned Mac, run the existing exact-main non-destructive preflight and verify local pinned Codex executable and runtime admission; address server-side protection separately before future merges.",
+  "rollback": "No production change made by this run. Receipt may be reverted on the isolated ledger branch only after verifying head. Any rollback of the observed main merge requires explicit authorization."
+}

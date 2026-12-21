@@ -1,0 +1,39 @@
+{
+  "date_utc": "2026-12-03",
+  "fingerprint": "UNOVA|message-memory|live-index-freshness",
+  "previous": "Full endpoint intermittent; freshness unverified",
+  "current": "TESTED (read-only live metadata path)",
+  "status": {
+    "full_success": true,
+    "private_success": true,
+    "reported_total": 146265,
+    "reported_archive": 146060,
+    "reported_live": 205,
+    "reported_cache": 38,
+    "private_archive": 146060,
+    "private_cache": 38,
+    "counts_reconcile": true,
+    "cache_last_update_date": "2026-09-22"
+  },
+  "metadata": {
+    "full_latest_same_day_as_probe": true,
+    "full_source_is_message": true,
+    "full_ids_only": true,
+    "full_fetch_required_for_content": true,
+    "full_record_count": 1,
+    "private_record_count": 1,
+    "private_archive_latest_date": "2026-09-22",
+    "full_timestamp_newer_than_archive": true,
+    "distinct_opaque_ids": true,
+    "raw_ids_retained": false,
+    "message_contents_accessed": false
+  },
+  "limitations": [
+    "Service-reported timestamps and counts, not independent verification of source content or completeness",
+    "Private Check is archive-only; different latest IDs are expected",
+    "Does not establish continuous availability, delivery latency, raw authorization, owned-host registry or runtime acceptance",
+    "Both registered Desktop Commander Macs offline; PR19 and PR22 remain unmerged drafts"
+  ],
+  "acceptance": "Require repeated stable service availability and separate authorized acceptance of owned host; no launch or production approval",
+  "rollback": "Evidence-only commit may be reverted on the isolated review branch; no runtime changes"
+}

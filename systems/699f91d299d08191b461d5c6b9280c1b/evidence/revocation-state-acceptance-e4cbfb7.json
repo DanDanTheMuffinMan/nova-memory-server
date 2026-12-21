@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "component": "UNOVA authentication registry",
+  "fingerprint": "UNOVA420/UNOVA|auth-registry|malformed-revocation-state",
+  "date": "2026-12-02",
+  "candidate": "e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7",
+  "base": "12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+  "synthetic_merge": "3d0a20116924d5a32450a1c34d64152ced8a2ead",
+  "workflows": [
+    {
+      "id": 46897305654,
+      "conclusion": "success"
+    },
+    {
+      "id": 46897305703,
+      "conclusion": "success"
+    }
+  ],
+  "jobs": [
+    {
+      "id": 143517101807,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46897305654/job/143517101807",
+      "log_characters": 78215,
+      "checkout": "2026-12-02T13:58:54.1932973Z HEAD is now at 3d0a201 Merge e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+      "selected_log_lines": [
+        "2026-12-02T13:59:08.3713369Z ok 19 - malformed revocation state missing fails closed and preserves bytes",
+        "2026-12-02T13:59:08.3717899Z ok 20 - malformed revocation state false fails closed and preserves bytes",
+        "2026-12-02T13:59:08.3724700Z ok 21 - malformed revocation state zero fails closed and preserves bytes",
+        "2026-12-02T13:59:08.3730076Z ok 22 - malformed revocation state empty fails closed and preserves bytes",
+        "2026-12-02T13:59:08.3735187Z ok 23 - malformed revocation state whitespace fails closed and preserves bytes",
+        "2026-12-02T13:59:08.3819479Z ok 24 - malformed revocation state object fails closed and preserves bytes",
+        "2026-12-02T13:59:08.3824166Z ok 25 - malformed revocation state array fails closed and preserves bytes",
+        "2026-12-02T13:59:08.8078242Z # tests 48",
+        "2026-12-02T13:59:08.8080789Z # pass 48",
+        "2026-12-02T13:59:08.8082206Z # fail 0",
+        "2026-12-02T13:59:08.8087551Z # skipped 0",
+        "2026-12-02T13:59:09.6185975Z # tests 1",
+        "2026-12-02T13:59:09.6189288Z # pass 1",
+        "2026-12-02T13:59:09.6190167Z # fail 0",
+        "2026-12-02T13:59:09.6192360Z # skipped 0",
+        "2026-12-02T13:59:11.6967645Z # tests 2",
+        "2026-12-02T13:59:11.6970475Z # pass 2",
+        "2026-12-02T13:59:11.6971191Z # fail 0",
+        "2026-12-02T13:59:11.6972667Z # skipped 0"
+      ]
+    },
+    {
+      "id": 143517102555,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46897305703/job/143517102555",
+      "log_characters": 92904,
+      "checkout": "2026-12-02T13:58:46.4765020Z HEAD is now at 3d0a201 Merge e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+      "selected_log_lines": [
+        "2026-12-02T14:00:56.9401740Z codex-cli 0.0.0",
+        "2026-12-02T14:01:00.7655530Z codex-macos-arm64.tar.gz: OK",
+        "2026-12-02T14:01:01.3331260Z codex: OK",
+        "2026-12-02T14:01:01.3332030Z LICENSE: OK",
+        "2026-12-02T14:01:01.3332620Z NOTICE: OK",
+        "2026-12-02T14:01:01.3332840Z BUILD-INFO.txt: OK",
+        "2026-12-02T14:01:01.3333080Z README.txt: OK",
+        "2026-12-02T14:01:03.0470960Z SHA256 digest of uploaded artifact zip is d27140f4f054b551faf28ce087cf04d6cb0f44a849eab51f14ad2b53bd1e2b1a",
+        "2026-12-02T14:01:03.5867970Z Artifact codex-macos-arm64-e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7.zip successfully finalized. Artifact ID 15615535520",
+        "2026-12-02T14:01:03.5872960Z Artifact codex-macos-arm64-e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7 has been successfully uploaded! Final size is 36473315 bytes. Artifact ID is 15615535520"
+      ]
+    },
+    {
+      "id": 143517102984,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46897305703/job/143517102984",
+      "log_characters": 42792,
+      "checkout": "2026-12-02T13:58:58.2648280Z HEAD is now at 3d0a201 Merge e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+      "selected_log_lines": [
+        "2026-12-02T13:59:00.1806740Z Ran 15 tests in 1.247s",
+        "2026-12-02T13:59:00.1806900Z OK",
+        "2026-12-02T13:59:09.5822510Z Ran 63 tests in 9.334s",
+        "2026-12-02T13:59:09.5822650Z OK",
+        "2026-12-02T13:59:09.7005950Z Ran 5 tests in 0.025s",
+        "2026-12-02T13:59:09.7006310Z OK",
+        "2026-12-02T13:59:16.0541000Z Ran 10 tests in 3.954s",
+        "2026-12-02T13:59:16.0541190Z OK"
+      ]
+    },
+    {
+      "id": 143517103016,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46897305703/job/143517103016",
+      "log_characters": 90329,
+      "checkout": "2026-12-02T13:58:44.7133781Z HEAD is now at 3d0a201 Merge e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+      "selected_log_lines": [
+        "2026-12-02T14:03:43.5354745Z codex-cli 0.0.0"
+      ]
+    },
+    {
+      "id": 143517103182,
+      "url": "https://github.com/UNOVA420/UNOVA/actions/runs/46897305703/job/143517103182",
+      "log_characters": 58529,
+      "checkout": "2026-12-02T13:58:37.4346653Z HEAD is now at 3d0a201 Merge e4cbfb72ac6aba9fb03cffacbe6cfcb74e8031e7 into 12caa03fb7458d0c524c0d9e3a366ee952f7638c",
+      "selected_log_lines": [
+        "2026-12-02T13:58:38.0446674Z Ran 11 tests in 0.004s",
+        "2026-12-02T13:58:38.0447265Z OK",
+        "2026-12-02T13:58:38.2255460Z Ran 33 tests in 0.009s",
+        "2026-12-02T13:58:38.2255649Z OK",
+        "2026-12-02T13:58:39.5504421Z Ran 17 tests in 1.158s",
+        "2026-12-02T13:58:39.5518643Z OK",
+        "2026-12-02T13:58:47.9126417Z Ran 15 tests in 8.192s",
+        "2026-12-02T13:58:47.9126726Z OK",
+        "2026-12-02T13:58:48.5794706Z Ran 10 tests in 0.507s",
+        "2026-12-02T13:58:49.4749369Z Ran 15 tests in 0.770s",
+        "2026-12-02T13:58:49.4757826Z OK",
+        "2026-12-02T13:58:59.7412453Z Ran 63 tests in 10.181s",
+        "2026-12-02T13:58:59.7418045Z OK",
+        "2026-12-02T13:58:59.8602189Z Ran 5 tests in 0.023s",
+        "2026-12-02T13:58:59.8602779Z OK"
+      ]
+    }
+  ],
+  "summary": {
+    "security_passed": 48,
+    "http_passed": 1,
+    "wire_passed": 2,
+    "native_macos_python_passed": 93,
+    "malformed_revocation_cases_passed": 7,
+    "security_failures": 0,
+    "security_skips": 0
+  },
+  "artifact": {
+    "id": 15615535520,
+    "size_bytes": 36473315,
+    "sha256": "d27140f4f054b551faf28ce087cf04d6cb0f44a849eab51f14ad2b53bd1e2b1a",
+    "expires_at": "2026-12-16T14:01:01Z",
+    "consumer_download_verified": false
+  },
+  "limitations": [
+    "Owned Macs offline; no owned-host execution",
+    "Live inference not verified",
+    "No production merge or deployment",
+    "Existing malformed legacy records require reviewed remediation; no automatic activation"
+  ],
+  "disposition": "focused TESTED -> full hosted TESTED / INTEGRATED"
+}

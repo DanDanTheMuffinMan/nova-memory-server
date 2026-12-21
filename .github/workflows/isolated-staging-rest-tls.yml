@@ -1,0 +1,45 @@
+name: Isolated strict REST TLS operator acceptance
+on:
+  push:
+    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/verify-pending-pr-integration-2026-11-06']
+    paths:
+      - '.github/workflows/isolated-staging-rest-tls.yml'
+      - 'systems/699f91d299d08191b461d5c6b9280c1b/staging-rest-tls-smoke.cjs'
+permissions:
+  contents: read
+jobs:
+  rest-tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: operator
+      - uses: actions/checkout@v4
+        with:
+          ref: '981e4cd0af30a928b41aac40149a1acef4368d52'
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact source and install disposable dependencies
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '981e4cd0af30a928b41aac40149a1acef4368d52'
+          test "$(git -C ../operator rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object test/staging-https-smoke.cjs)" = '41a78f9119d144d3a662ba4a4457a2463a201efb'
+          test "$(git hash-object ../operator/systems/699f91d299d08191b461d5c6b9280c1b/staging-rest-isolation.cjs)" = '431ae6a0590c5b4b13c86726fa9e7a41bed2147c'
+          npm ci --omit=optional --ignore-scripts --no-audit --no-fund
+      - name: Exercise actual strict companion with TLS and synthetic credentials
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          export UNOVA_REST_COMPANION="$(realpath ../operator/systems/699f91d299d08191b461d5c6b9280c1b/staging-rest-isolation.cjs)"
+          cp ../operator/systems/699f91d299d08191b461d5c6b9280c1b/staging-rest-tls-smoke.cjs test/staging-rest-tls-smoke.cjs
+          node --check test/staging-rest-tls-smoke.cjs
+          node test/staging-rest-tls-smoke.cjs
