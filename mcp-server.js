@@ -15,7 +15,8 @@
 //                               Requires NOVA_MCP_TOKEN; clients send it as a Bearer token.
 //
 // Environment:
-//   NOVA_MEMORY_URL  Memory server base URL (default http://localhost:3000)
+//   NOVA_MEMORY_URL      Memory server base URL (default http://localhost:3000)
+//   NOVA_MEMORY_API_KEY  The memory server's bearer key (required by the server)
 //   NOVA_USER_ID     User id to read and write under (default "unova")
 //   NOVA_MCP_PORT    HTTP port in --http mode (default 3333)
 //   NOVA_MCP_TOKEN   Required bearer token in --http mode
@@ -28,13 +29,18 @@ const { z } = require('zod');
 
 const MEMORY_URL = (process.env.NOVA_MEMORY_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const USER_ID = process.env.NOVA_USER_ID || 'unova';
+const MEMORY_KEY = process.env.NOVA_MEMORY_API_KEY;
 
 const log = (...args) => console.error('[nova-mcp]', ...args); // stdout is reserved for stdio MCP
 
 async function memoryApi(method, path, body) {
   const response = await fetch(`${MEMORY_URL}${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: {
+      ...(MEMORY_KEY ? { Authorization: `Bearer ${MEMORY_KEY}` } : {}),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    redirect: 'error',
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10000),
   });

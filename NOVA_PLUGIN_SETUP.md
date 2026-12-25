@@ -16,9 +16,14 @@ conversations, and now across every assistant that speaks MCP.
 ## 1. Run the memory server with saved memory
 
 ```bash
-npm install
+npm ci
+export NOVA_MEMORY_API_KEY="$(openssl rand -hex 32)"   # store it in a secret manager or Keychain
 NOVA_DATA_FILE="$HOME/.unova/nova-memory.json" npm start
 ```
+
+The memory server rejects every memory call without `Authorization: Bearer $NOVA_MEMORY_API_KEY`.
+`mcp-server.js` reads the same variable and sends it for you, so give each MCP client
+that key through its private env, never in chat or a committed file.
 
 Without `NOVA_DATA_FILE` the server keeps memory only until it stops, as before.
 The file is written with owner-only permissions (0600).
@@ -44,7 +49,7 @@ Use stdio. Copy `plugin/nova/mcp.json` into the client's MCP config and set the 
 path to `mcp-server.js`. For example, Claude Code:
 
 ```bash
-claude mcp add nova-continuity -e NOVA_MEMORY_URL=http://localhost:3000 -- node "$PWD/mcp-server.js"
+claude mcp add nova-continuity -e NOVA_MEMORY_URL=http://localhost:3000 -e NOVA_MEMORY_API_KEY -- node "$PWD/mcp-server.js"
 ```
 
 Codex (`~/.codex/config.toml`):
@@ -53,6 +58,7 @@ Codex (`~/.codex/config.toml`):
 [mcp_servers.nova-continuity]
 command = "node"
 args = ["/ABSOLUTE/PATH/TO/nova-memory-server/mcp-server.js"]
+env_vars = ["NOVA_MEMORY_API_KEY"]
 env = { NOVA_MEMORY_URL = "http://localhost:3000" }
 ```
 
@@ -85,11 +91,12 @@ Source: <https://developers.openai.com/plugins/build/auth>.
 ## 3. Check it works
 
 ```bash
-NOVA_MEMORY_URL=http://localhost:3000 npm run test:mcp
+npm run test:mcp
 ```
 
-This starts the MCP server over stdio, lists the five tools, and runs remember, recall,
-journal and brief against the live memory server.
+This starts a throwaway memory server with its own key and data file, then runs the five
+tools over stdio and HTTP, checks that a wrong key or token is refused, and restarts the
+memory server to confirm memory came back. It is also part of `npm test`.
 
 ## Moving memory from the old GPT
 
