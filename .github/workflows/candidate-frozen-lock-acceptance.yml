@@ -1,0 +1,68 @@
+name: Reviewed candidate frozen dependency acceptance
+on:
+  push:
+    branches: ['systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25']
+    paths: ['.github/workflows/candidate-frozen-lock-acceptance.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  frozen:
+    if: github.repository == 'DanDanTheMuffinMan/nova-memory-server' && github.ref == 'refs/heads/systems/699f91d299d08191b461d5c6b9280c1b/staging-readiness-2026-11-25'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 69ebd9e3617f8d9cbbe98231f5ba54dd6c993e02
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '20'
+      - name: Retrieve reviewed lock from exact probe artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '69ebd9e3617f8d9cbbe98231f5ba54dd6c993e02'
+          test ! -e package-lock.json
+          test ! -e node_modules
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/15997739978/zip" -o "$RUNNER_TEMP/unova-reviewed-lock.zip"
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          archive = pathlib.Path(os.environ['RUNNER_TEMP']) / 'unova-reviewed-lock.zip'
+          assert digest(archive.read_bytes()) == '8211ef6372e08d4e39f0e2dc3a8f49f64f649462bb789f3d4044b2355d69ed2d'
+          manifest = pathlib.Path('package.json').read_bytes()
+          assert digest(manifest) == '94a1a1a29a4564273d84f7b0e39e4133ad9143d17a747cf5451ad3da25343b7d'
+          with zipfile.ZipFile(archive) as z:
+              assert z.namelist() == ['package-lock.json']
+              lock = z.read('package-lock.json')
+          assert digest(lock) == '8ea578607370d9ecd91195eb41e81e219854ae5caf4f89349b487fae703aba1a'
+          parsed = json.loads(lock)
+          assert parsed['lockfileVersion'] == 3
+          assert parsed['packages']['']['dependencies'] == json.loads(manifest)['dependencies']
+          with open('package-lock.json', 'xb') as f:
+              f.write(lock)
+          print('REVIEWED_LOCK_DIGEST_PASS')
+          PY
+      - name: Run existing native and frozen dependency runtime acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in *.js test/*.js test/*.cjs; do node --check "$file"; done
+          node --test test/*.test.js
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test test/bridge-notion-http.cjs
+          node test/bridge-idempotency-http.cjs
+          node test/user-id-http-smoke.cjs
+          node test/runtime-smoke.cjs
+          node test/staging-https-smoke.cjs
+          node -e 'const fs=require("node:fs"),c=require("node:crypto"),a=require("node:assert/strict");for(const [p,h] of [["package.json","94a1a1a29a4564273d84f7b0e39e4133ad9143d17a747cf5451ad3da25343b7d"],["package-lock.json","8ea578607370d9ecd91195eb41e81e219854ae5caf4f89349b487fae703aba1a"]])a.equal(c.createHash("sha256").update(fs.readFileSync(p)).digest("hex"),h);'
+          echo 'REVIEWED_LOCK_FROZEN_REGRESSIONS_PASS'
