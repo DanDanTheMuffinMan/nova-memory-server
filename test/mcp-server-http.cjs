@@ -1,6 +1,8 @@
 'use strict';
 
 // End-to-end: real memory server (with NOVA_DATA_FILE) + mcp-server.js over stdio and HTTP.
+// Needs installed dependencies, so it is a .cjs run after `npm ci` (see `npm run test:mcp`).
+// Every write goes to a throwaway server and data file, never to a real continuity store.
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('node:child_process');
@@ -25,10 +27,10 @@ async function waitFor(url, headers = {}) {
   throw new Error(`timeout waiting for ${url}`);
 }
 
-function startMemory(port) {
+function startMemory(port, file = dataFile) {
   const child = spawn(process.execPath, ['index.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), NOVA_MEMORY_HOST: '127.0.0.1', NOVA_MEMORY_API_KEY: KEY, NOVA_DATA_FILE: dataFile, DISPLAY: '' },
+    env: { ...process.env, PORT: String(port), NOVA_MEMORY_HOST: '127.0.0.1', NOVA_MEMORY_API_KEY: KEY, NOVA_DATA_FILE: file, DISPLAY: '', NOTION_TOKEN: '' },
     stdio: 'ignore',
   });
   return child;
@@ -46,7 +48,9 @@ async function exercise(client, stamp) {
   await call('nova_remember', { topic: `t-${stamp}`, value: 'prefers concise replies' });
   assert.match(await call('nova_recall', { query: `t-${stamp}` }), /prefers concise replies/);
   assert.match(await call('nova_recall', { query: 'no-such-thing-xyz' }), /no memories/);
-  await call('nova_journal_write', { title: `j-${stamp}`, content: 'session recap' });
+  const saved = await call('nova_journal_write', { title: `j-${stamp}`, content: 'session recap', syncToNotion: true });
+  assert.match(saved, /Notion copy was not created/);
+  assert.doesNotMatch(saved, /held in memory only/);
   assert.match(await call('nova_journal_read', { query: `j-${stamp}` }), /session recap/);
   const brief = await call('nova_continuity_brief', {});
   assert.match(brief, new RegExp(`t-${stamp}`));
@@ -104,4 +108,19 @@ test('HTTP mode refuses to start without a token', async () => {
   const child = spawn(process.execPath, ['mcp-server.js', '--http'], { cwd: root, env: { ...process.env, NOVA_MCP_TOKEN: '' }, stdio: 'ignore' });
   const code = await new Promise((r) => child.once('exit', r));
   assert.strictEqual(code, 1);
+});
+
+test('a failed disk write is reported to the assistant, not hidden', async (t) => {
+  const port = 4000 + Math.floor(Math.random() * 50);
+  const blocker = path.join(dir, 'not-a-directory');
+  fs.writeFileSync(blocker, '');
+  const memory = startMemory(port, path.join(blocker, 'memory.json'));
+  t.after(() => memory.kill());
+  await waitFor(`http://127.0.0.1:${port}/`);
+  const client = new Client({ name: 'test', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(root, 'mcp-server.js')],
+    env: { ...process.env, NOVA_MEMORY_URL: `http://127.0.0.1:${port}`, NOVA_MEMORY_API_KEY: KEY }, stderr: 'ignore' }));
+  const r = await client.callTool({ name: 'nova_remember', arguments: { topic: 'x', value: 'y' } });
+  assert.match(r.content[0].text, /held in memory only/);
+  await client.close();
 });

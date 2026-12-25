@@ -67,6 +67,20 @@ const matches = (query, ...fields) => {
 const newestFirst = (entries) =>
   [...(Array.isArray(entries) ? entries : [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 
+// Spell out anything that did not happen, so Nova never tells Daniel a save is
+// durable or synced when it is not.
+const outcomeNotes = (result, syncToNotion) => {
+  const notes = [];
+  if (result && result.persistence && result.persistence.saved === false) {
+    notes.push(' Warning: the memory server could not write its data file, so this is held in memory only and will be lost on restart.');
+  }
+  if (syncToNotion) {
+    const synced = result && result.notion && result.notion.synced;
+    notes.push(synced ? ' Copied to Notion.' : ' The Notion copy was not created.');
+  }
+  return notes.join('');
+};
+
 const text = (value) => ({ content: [{ type: 'text', text: value }] });
 const failure = (error) => ({ content: [{ type: 'text', text: `Error: ${error.message}` }], isError: true });
 
@@ -150,8 +164,7 @@ function buildServer() {
     async ({ topic, value, syncToNotion }) => {
       try {
         const result = await memoryApi('POST', '/memory', { userId: USER_ID, topic, value, syncToNotion });
-        const notion = result && result.notion ? ` Notion: ${result.notion.synced ? 'synced' : 'not synced'}.` : '';
-        return text(`Saved memory "${topic}".${notion}`);
+        return text(`Saved memory "${topic}".${outcomeNotes(result, syncToNotion)}`);
       } catch (error) {
         return failure(error);
       }
@@ -192,8 +205,8 @@ function buildServer() {
     },
     async ({ title, content, syncToNotion }) => {
       try {
-        await memoryApi('POST', '/journal', { userId: USER_ID, title, content, syncToNotion });
-        return text(`Saved journal entry "${title}".`);
+        const result = await memoryApi('POST', '/journal', { userId: USER_ID, title, content, syncToNotion });
+        return text(`Saved journal entry "${title}".${outcomeNotes(result, syncToNotion)}`);
       } catch (error) {
         return failure(error);
       }

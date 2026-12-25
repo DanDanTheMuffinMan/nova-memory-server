@@ -9,7 +9,7 @@
     "test": "node --test test/*.test.js",
     "mcp": "node mcp-server.js",
     "mcp:http": "node mcp-server.js --http",
-    "test:mcp": "node --test test/mcp-server.test.js"
+    "test:mcp": "node --test test/mcp-server-http.cjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

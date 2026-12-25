@@ -6,7 +6,7 @@ GPT used to reach this server, did not carry over. What replaces them:
 | Custom GPT piece | Replacement |
 | --- | --- |
 | GPT instructions | `plugin/nova/skills/nova-continuity/SKILL.md` |
-| Knowledge files | `plugin/nova/reference/` |
+| Knowledge files | `plugin/nova/skills/nova-continuity/references/` |
 | Actions (`/openapi.json`) | `mcp-server.js`, an MCP server with five memory tools |
 | Memory lost on restart | `NOVA_DATA_FILE`, which saves memory and journal to disk |
 
@@ -96,7 +96,7 @@ npm run test:mcp
 
 This starts a throwaway memory server with its own key and data file, then runs the five
 tools over stdio and HTTP, checks that a wrong key or token is refused, and restarts the
-memory server to confirm memory came back. It is also part of `npm test`.
+memory server to confirm memory came back. CI runs it in the candidate regression workflow.
 
 ## Moving memory from the old GPT
 

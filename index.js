@@ -176,16 +176,20 @@ const dataFile = process.env.NOVA_DATA_FILE ? require('path').resolve(process.en
   restore(memoryStore, parsed.memory);
   restore(journalStore, parsed.journal);
 })();
+// Returns undefined when persistence is off, else { saved: boolean } so callers
+// can tell a durable save from an in-memory-only write.
 const persistStores = () => {
-  if (!dataFile) return;
+  if (!dataFile) return undefined;
   const fs = require('fs');
   try {
     fs.mkdirSync(require('path').dirname(dataFile), { recursive: true });
     const tmp = `${dataFile}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify({ memory: memoryStore, journal: journalStore }), { mode: 0o600 });
     fs.renameSync(tmp, dataFile);
+    return { saved: true };
   } catch (error) {
     console.error(`Could not save NOVA_DATA_FILE: ${error.message}`);
+    return { saved: false };
   }
 };
 const mediaStore = Object.create(null); // Keep user IDs isolated from Object.prototype
@@ -335,9 +339,10 @@ app.post('/memory', async (req, res) => {
   if (!memoryStore[userId]) memoryStore[userId] = [];
   const createdAt = new Date().toISOString();
   memoryStore[userId].push({ topic, value, createdAt });
-  persistStores();
-  
+  const persistence = persistStores();
+
   const response = { success: true };
+  if (persistence) response.persistence = persistence;
   if (syncToNotion) {
     try {
       const notionResult = await syncEntryToNotion('memory', { userId, topic, value, createdAt });
@@ -368,9 +373,10 @@ app.post('/journal', async (req, res) => {
   if (!journalStore[userId]) journalStore[userId] = [];
   const createdAt = new Date().toISOString();
   journalStore[userId].push({ title, content, createdAt });
-  persistStores();
-  
+  const persistence = persistStores();
+
   const response = { success: true };
+  if (persistence) response.persistence = persistence;
   if (syncToNotion) {
     try {
       const notionResult = await syncEntryToNotion('journal', { userId, title, content, createdAt });
@@ -838,6 +844,7 @@ app.post('/bridge/entry', async (req, res) => {
       body: req.body || {}
     }, async () => {
       let storedEntry;
+      let persistence;
       let notionTitle;
       let notionContent;
 
@@ -845,14 +852,14 @@ app.post('/bridge/entry', async (req, res) => {
         if (!memoryStore[userId]) memoryStore[userId] = [];
         storedEntry = { topic, value, createdAt: new Date().toISOString() };
         memoryStore[userId].push(storedEntry);
-        persistStores();
+        persistence = persistStores();
         notionTitle = title || topic;
         notionContent = value;
       } else {
         if (!journalStore[userId]) journalStore[userId] = [];
         storedEntry = { title, content, createdAt: new Date().toISOString() };
         journalStore[userId].push(storedEntry);
-        persistStores();
+        persistence = persistStores();
         notionTitle = title;
         notionContent = content;
       }
@@ -884,6 +891,7 @@ app.post('/bridge/entry', async (req, res) => {
       return {
         success: true,
         stored: { entryType, entry: storedEntry },
+        ...(persistence ? { persistence } : {}),
         notion: notionResult,
         unova: unovaResult
       };
