@@ -1,6 +1,6 @@
-# Nova Memory Server - Integration Guide for Custom GPTs and AI Agents
+# Nova Memory Server - Integration Guide for AI Agents
 
-This guide explains how to integrate Nova Memory Server's peripheral control and media capture capabilities with your Custom GPT, AI agent, or automation workflow.
+This guide explains how to integrate Nova Memory Server's peripheral control and media capture capabilities with an AI agent, an MCP client, or an automation workflow.
 
 ## Quick Start
 
@@ -39,9 +39,12 @@ Set `NOVA_MEMORY_API_KEY` to a dedicated random token of at least 32 UTF-8 bytes
 
 ## Integration Patterns
 
-### Pattern 1: Custom GPT with Actions
+### Pattern 1: Assistant memory over MCP
 
-Import the live `/openapi.json` from your HTTPS origin, or run `node export-openapi.js https://your-verified-tunnel.example` with that origin and paste the resulting JSON. In the Action’s authentication settings choose **API Key → Bearer** and enter the server’s `NOVA_MEMORY_API_KEY` in the credential field. Keep the key out of the schema, instructions, and chat. Verify that `servers[0].url` is the HTTPS origin you control before testing.
+Custom GPT Actions were retired on 2026-12-11. Assistants (Claude, Codex, Cursor, a
+ChatGPT plugin with OAuth) connect to `mcp-server.js`, which exposes
+`nova_continuity_brief`, `nova_recall`, `nova_remember`, `nova_journal_read` and
+`nova_journal_write`. See [NOVA_PLUGIN_SETUP.md](NOVA_PLUGIN_SETUP.md).
 
 ### Pattern 2: AI Agent with Screen Monitoring
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Export OpenAPI schema to a static file
- * This allows you to copy/paste the schema into Custom GPT actions
+ * Useful for plain HTTP/OpenAPI clients. Custom GPT Actions were retired on 2026-12-11; assistants should use mcp-server.js
  * or import it from a URL if you're running the server with ngrok/similar
  */
 
@@ -36,7 +36,7 @@ if (yaml) {
 
 console.log('\nYou can now:');
 console.log('1. Copy the contents of openapi.json or openapi.yaml');
-console.log('2. Paste into Custom GPT Actions');
+console.log('2. Import into an OpenAPI-capable HTTP client (assistants: use mcp-server.js)');
 console.log('3. Or use with: Import from URL → your-server-url/openapi.json');
 console.log(`\nCurrent server URL in schema: ${serverUrl}`);
 console.log('To change URL: node export-openapi.js https://your-url.com');

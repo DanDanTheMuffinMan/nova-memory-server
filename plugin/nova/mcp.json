@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "nova-continuity": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/nova-memory-server/mcp-server.js"],
+      "env": {
+        "NOVA_MEMORY_URL": "http://localhost:3000",
+        "NOVA_USER_ID": "unova",
+        "NOVA_MEMORY_API_KEY": "<set privately; never commit>"
+      }
+    }
+  }
+}
