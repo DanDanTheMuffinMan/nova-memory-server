@@ -13,7 +13,7 @@ const errorResponse = (description) => ({
   }
 });
 
-// Lightweight OpenAPI schema for Custom GPT / action import
+// Lightweight OpenAPI schema for plain HTTP clients (custom GPT Actions retired 2026-12-11)
 const getFullOpenApiSpec = (serverUrl) => ({
   openapi: '3.0.0',
   security: [{ bearerAuth: [] }],

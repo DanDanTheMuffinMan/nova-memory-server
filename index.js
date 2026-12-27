@@ -146,11 +146,52 @@ if (hasDisplay) {
   peripheralControlAvailable = false;
 }
 
-// In-memory data store
+// Data store. Memory and journal entries live in process memory and, when
+// NOVA_DATA_FILE is set, are also saved to that JSON file so Nova's continuity
+// survives restarts. Media stays in process memory only.
 // Use null-prototype maps: userId is caller-controlled and may equal '__proto__',
 // 'constructor', or other inherited Object property names.
 const memoryStore = Object.create(null);
 const journalStore = Object.create(null);
+const dataFile = process.env.NOVA_DATA_FILE ? require('path').resolve(process.env.NOVA_DATA_FILE) : null;
+(() => {
+  const fs = require('fs');
+  if (!dataFile || !fs.existsSync(dataFile)) return;
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  } catch (error) {
+    // Refuse to start over a file we cannot read, rather than overwrite it.
+    console.error(`Could not read NOVA_DATA_FILE: ${error.message}`);
+    process.exit(1);
+  }
+  const restore = (target, source) => {
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return;
+    for (const userId of Object.keys(source)) {
+      if (Array.isArray(source[userId])) {
+        Object.defineProperty(target, userId, { value: source[userId], writable: true, enumerable: true, configurable: true });
+      }
+    }
+  };
+  restore(memoryStore, parsed.memory);
+  restore(journalStore, parsed.journal);
+})();
+// Returns undefined when persistence is off, else { saved: boolean } so callers
+// can tell a durable save from an in-memory-only write.
+const persistStores = () => {
+  if (!dataFile) return undefined;
+  const fs = require('fs');
+  try {
+    fs.mkdirSync(require('path').dirname(dataFile), { recursive: true });
+    const tmp = `${dataFile}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ memory: memoryStore, journal: journalStore }), { mode: 0o600 });
+    fs.renameSync(tmp, dataFile);
+    return { saved: true };
+  } catch (error) {
+    console.error(`Could not save NOVA_DATA_FILE: ${error.message}`);
+    return { saved: false };
+  }
+};
 const mediaStore = Object.create(null); // Keep user IDs isolated from Object.prototype
 const bridgeIdempotency = createBridgeIdempotency();
 
@@ -298,8 +339,10 @@ app.post('/memory', async (req, res) => {
   if (!memoryStore[userId]) memoryStore[userId] = [];
   const createdAt = new Date().toISOString();
   memoryStore[userId].push({ topic, value, createdAt });
-  
+  const persistence = persistStores();
+
   const response = { success: true };
+  if (persistence) response.persistence = persistence;
   if (syncToNotion) {
     try {
       const notionResult = await syncEntryToNotion('memory', { userId, topic, value, createdAt });
@@ -330,8 +373,10 @@ app.post('/journal', async (req, res) => {
   if (!journalStore[userId]) journalStore[userId] = [];
   const createdAt = new Date().toISOString();
   journalStore[userId].push({ title, content, createdAt });
-  
+  const persistence = persistStores();
+
   const response = { success: true };
+  if (persistence) response.persistence = persistence;
   if (syncToNotion) {
     try {
       const notionResult = await syncEntryToNotion('journal', { userId, title, content, createdAt });
@@ -400,7 +445,8 @@ app.post('/notion/journal', async (req, res) => {
   }
 });
 
-// GET /openapi.json - Serve schema for Custom GPT actions
+// GET /openapi.json - OpenAPI schema for plain HTTP clients (legacy; custom GPT
+// Actions were retired on 2026-12-11, assistants should use mcp-server.js)
 app.get('/openapi.json', (req, res) => {
   const serverUrl = publicOrigin || `${req.protocol}://${req.get('host')}`;
   if (stagingBuild) res.set('X-Nova-Staging-Build', stagingBuild);
@@ -798,6 +844,7 @@ app.post('/bridge/entry', async (req, res) => {
       body: req.body || {}
     }, async () => {
       let storedEntry;
+      let persistence;
       let notionTitle;
       let notionContent;
 
@@ -805,12 +852,14 @@ app.post('/bridge/entry', async (req, res) => {
         if (!memoryStore[userId]) memoryStore[userId] = [];
         storedEntry = { topic, value, createdAt: new Date().toISOString() };
         memoryStore[userId].push(storedEntry);
+        persistence = persistStores();
         notionTitle = title || topic;
         notionContent = value;
       } else {
         if (!journalStore[userId]) journalStore[userId] = [];
         storedEntry = { title, content, createdAt: new Date().toISOString() };
         journalStore[userId].push(storedEntry);
+        persistence = persistStores();
         notionTitle = title;
         notionContent = content;
       }
@@ -842,6 +891,7 @@ app.post('/bridge/entry', async (req, res) => {
       return {
         success: true,
         stored: { entryType, entry: storedEntry },
+        ...(persistence ? { persistence } : {}),
         notion: notionResult,
         unova: unovaResult
       };

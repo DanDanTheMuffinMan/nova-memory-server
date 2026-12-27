@@ -1,9 +1,9 @@
 # Copilot Instructions for Nova Memory Server
 
 ## Project Overview
-Nova Memory Server is an Express-based backend that provides memory storage, journal entries, and computer peripheral control capabilities for Nova (custom GPT) and AI agents. It enables AI agents to interact with computer peripherals (keyboard, mouse) and capture media (screen, camera, microphone) in real-time.
+Nova Memory Server is an Express-based backend that provides memory storage, journal entries, and computer peripheral control capabilities for Nova and AI agents (assistants connect through the MCP server in `mcp-server.js`). It enables AI agents to interact with computer peripherals (keyboard, mouse) and capture media (screen, camera, microphone) in real-time.
 
-**Target Users:** Custom GPT creators, AI agent developers, and automation enthusiasts  
+**Target Users:** UNOVA, MCP clients, AI agent developers, and automation enthusiasts  
 **Purpose:** Bridge between AI agents and computer control, enabling AI to see and interact with user's computer
 
 ## Tech Stack
@@ -26,9 +26,10 @@ Nova Memory Server is an Express-based backend that provides memory storage, jou
 ├── test-client.js              # Authenticated loopback client
 ├── package.json                # Dependencies and scripts
 ├── README.md                   # User-facing API documentation
-├── INTEGRATION_GUIDE.md        # Integration patterns for Custom GPTs
+├── mcp-server.js               # MCP server for assistant memory continuity
+├── INTEGRATION_GUIDE.md        # Integration patterns for AI agents
 ├── IMPLEMENTATION_SUMMARY.md   # Technical implementation details
-├── CUSTOM_GPT_SETUP.md        # Setup guide for Custom GPT integration
+├── NOVA_PLUGIN_SETUP.md       # Setup guide for Nova continuity (replaces custom GPT)
 ├── EXAMPLE_GPT_CONFIG.md      # Example GPT configuration
 └── QUICKSTART.md              # Quick start guide
 ```
@@ -118,7 +119,7 @@ All configuration is optional - the server works without environment variables f
 - `index.js` - Main server file with all endpoints and logic
 - `package.json` - Dependencies and project metadata
 - `README.md` - User-facing API documentation with usage examples
-- `INTEGRATION_GUIDE.md` - Detailed integration guide for Custom GPTs and AI agents
+- `INTEGRATION_GUIDE.md` - Detailed integration guide for AI agents
 - `IMPLEMENTATION_SUMMARY.md` - Technical implementation details
 - `test-client.js` - Authenticated loopback client and optional peripheral examples
 

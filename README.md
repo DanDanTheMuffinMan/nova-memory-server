@@ -1,6 +1,6 @@
 # Nova Memory Server
 
-Express-based backend for storing and retrieving user memory, journal entries, and providing computer peripheral control and media capture capabilities for Nova (custom GPT) and AI agents.
+Express-based backend for storing and retrieving user memory, journal entries, and providing computer peripheral control and media capture capabilities for Nova and AI agents. Assistants reach Nova's memory through the MCP server in `mcp-server.js`.
 
 ## Security requirement before exposing this service
 
@@ -9,7 +9,7 @@ This API can read and write memory, capture the screen, and operate the keyboard
 Before `npm start`, set a dedicated, random `NOVA_MEMORY_API_KEY` of **at least 32 UTF-8 bytes**, using an environment or secret manager (do not commit the secret). For example, generate a value locally with `openssl rand -hex 32` and store it privately. This is **not** the outgoing `UNOVA_API_KEY` used for webhooks.
 
 - All protected HTTP operations require `Authorization: Bearer <NOVA_MEMORY_API_KEY>`.
-- In ChatGPT Actions, configure **API Key → Bearer** authentication, supplying the same secret before testing the imported schema.
+- The MCP server (`mcp-server.js`) sends this key to the memory server as `NOVA_MEMORY_API_KEY`; keep it in the MCP client's private env, never in chat.
 - Socket.IO screen streaming requires `auth: { token: '<NOVA_MEMORY_API_KEY>' }` at connection; an `Authorization` Bearer header also works. Query-string tokens are deliberately rejected.
 - With no valid server-side key, protected REST endpoints return **503** and Socket.IO connections are denied. `GET /` and `GET /openapi.json` remain readable so the schema can be imported.
 - Use HTTPS for tunnels and rotate the secret if compromised. A successful connection or API response does not prove the key is safe from exposure in client logs.
@@ -31,39 +31,22 @@ For the dedicated Render authentication-only launcher, run `NOVA_STAGING_AUTH_ON
 
 Before sending any bearer, the gate requires the server's explicit staging build marker to match the reviewed commit. It then checks the public schema's exact origin and bearer contract, anonymous and wrong-key rejection, and authenticated Notion configuration status. It never follows redirects, writes entries, performs capture, sends a webhook, or prints credentials or response bodies. The known Render production hostname is rejected. A pass is not evidence of live GPT Action credential binding, external delivery, or Mac permissions; those require separate authorized verification.
 
-## 🚀 Quick Start with Custom GPT
+## 🧠 Nova continuity (replaces the Nova custom GPT)
 
-Want to give your ChatGPT the ability to control your computer, capture screenshots, and remember things? 
+OpenAI retired custom GPTs and their Actions on 2026-12-11. Nova's memory now reaches
+assistants through an MCP server (`mcp-server.js`), so the same memory works in Claude,
+Codex, Cursor and any other MCP client, and it survives restarts when `NOVA_DATA_FILE` is set.
 
-**See [CUSTOM_GPT_SETUP.md](CUSTOM_GPT_SETUP.md) for complete setup instructions!**
-
-### 📋 Copy-paste message for Codex/ChatGPT
-Give the following message to your coding agent (Codex/ChatGPT) so it follows the README steps precisely:
-
-```
-You are my setup agent for the nova-memory-server project. Execute every step exactly as written in README.md:
-1) Run `npm install` in the repository root.
-2) Configure NOVA_MEMORY_API_KEY privately on the server, then start it with `npm start`.
-3) If external access is needed, open an HTTPS tunnel to port 3000 (e.g., `ngrok http 3000`) and capture the HTTPS base URL as {BASE_URL}.
-4a) If you have a tunnel, import the OpenAPI schema from {BASE_URL}/openapi.json (or run `node export-openapi.js {BASE_URL}` to embed it, then import).
-4b) If you do not have a tunnel yet, run `node export-openapi.js`, then set `servers[0].url` in the exported JSON to your HTTPS tunnel before importing.
-5) Configure API Key → Bearer in the private Actions credential field. Verify servers[0].url matches the intended HTTPS origin. Keep credentials in the server environment or credential manager.
-6) Confirm completion by reporting the server status and the base URL used, then provide a short example prompt (e.g., “Store this in memory: my Wi-Fi is NovaNet”).
+```bash
+npm ci
+export NOVA_MEMORY_API_KEY="$(openssl rand -hex 32)"         # keep it in a secret store
+NOVA_DATA_FILE="$HOME/.unova/nova-memory.json" npm start      # memory server on :3000
+claude mcp add nova-continuity -e NOVA_MEMORY_API_KEY -- node "$PWD/mcp-server.js"
 ```
 
-Quick overview:
-1. `npm install && npm start` - Start the server
-2. `ngrok http 3000` - Expose to the internet (or use the export script)
-3. Import the OpenAPI schema into your Custom GPT Actions and configure API Key → Bearer
-4. Start chatting with an AI that can see and control your computer!
-
-### 🔌 Reconnect your Nova Custom GPT (quick steps)
-1. Start the server: `npm start`
-2. Open a tunnel: `ngrok http 3000` (or any HTTPS tunnel) and copy the HTTPS URL
-3. In GPT Builder → Actions → **Import from URL**, paste your ngrok HTTPS URL with `/openapi.json` appended (for example, `https://abc123.ngrok-free.app/openapi.json`), then click **Import**
-4. In Actions, configure **API Key → Bearer** and verify `servers[0].url` matches your HTTPS tunnel. Save the GPT and try a prompt like 'Store this in memory: my Wi-Fi is NovaNet'
-
-- **No tunnel?** Run `node export-openapi.js` to export the schema. Before pasting `openapi.json` into the Actions schema editor, update the `servers[0].url` to a reachable HTTPS URL (e.g., your tunnel). If you already have a tunnel, you can instead run `node export-openapi.js https://abc123.ngrok-free.app` and paste that JSON directly.
+**Full setup, including remote access and the ChatGPT plugin limits: [NOVA_PLUGIN_SETUP.md](NOVA_PLUGIN_SETUP.md).**
+The Nova persona and memory rules that used to live in the GPT's instructions are now the
+skill in [`plugin/nova/`](plugin/nova/).
 
 ## Core Features
 
@@ -118,8 +101,8 @@ Connect to WebSocket server at `ws://localhost:3000`
 - `screen-frame` event receives `{ image: base64, timestamp }` - Screen frame data
 - `stream-error` event receives `{ error }` - Stream error notifications
 
-### OpenAPI Schema for Custom GPTs
-- GET `/openapi.json` - Live schema you can import directly in ChatGPT/VS Code actions
+### OpenAPI Schema (legacy)
+- GET `/openapi.json` - Live schema for plain HTTP clients. Custom GPT Actions are retired; assistants should use `mcp-server.js`.
 
 ## Installation
 

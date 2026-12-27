@@ -1,7 +1,7 @@
 # Implementation Summary
 
 ## Overview
-Successfully implemented comprehensive peripheral control and media capture capabilities for Nova Memory Server, enabling Custom GPTs and AI agents to interact with computer peripherals and capture media in real-time.
+Successfully implemented comprehensive peripheral control and media capture capabilities for Nova Memory Server, enabling AI agents (originally the Nova custom GPT, now MCP clients via `mcp-server.js`) to interact with computer peripherals and capture media in real-time.
 
 ## Features Implemented
 
@@ -69,7 +69,7 @@ The server now intelligently detects display availability:
 
 ### New Files
 1. **INTEGRATION_GUIDE.md** - Comprehensive integration guide with:
-   - Custom GPT action schemas
+   - Action schemas (custom GPT Actions, retired 2026-12-11; see NOVA_PLUGIN_SETUP.md)
    - AI agent patterns (screen monitoring, session recording, voice+screen)
    - Security considerations
    - Troubleshooting guide

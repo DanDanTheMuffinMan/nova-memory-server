@@ -129,34 +129,21 @@ nova_curl -X POST http://localhost:3000/upload/image \
 nova_curl "http://localhost:3000/media?userId=test"
 ```
 
-## Using with Custom GPT
+## Using with an assistant (Nova continuity)
 
-**⚠️ Important:** Custom GPTs run on OpenAI's servers and cannot access `http://localhost:3000` directly!
+Custom GPTs were retired on 2026-12-11. Connect assistants through the MCP server instead:
 
-**For complete setup instructions, see [CUSTOM_GPT_SETUP.md](CUSTOM_GPT_SETUP.md)**
-
-Quick options:
-
-### Option 1: Use a Tunnel Service (Easiest)
 ```bash
-# Terminal 1
-npm start
-
-# Terminal 2
-ngrok http 3000  # or cloudflared tunnel --url http://localhost:3000
-```
-Then import from your tunnel URL: `https://YOUR-TUNNEL-URL/openapi.json`
-
-### Option 2: Export and Paste Schema
-```bash
-node export-openapi.js https://your-verified-tunnel.example
-# Replace the example URL with your actual HTTPS origin, then copy contents of openapi.json and paste into Custom GPT Actions
+NOVA_DATA_FILE="$HOME/.unova/nova-memory.json" npm start      # with NOVA_MEMORY_API_KEY set
+claude mcp add nova-continuity -e NOVA_MEMORY_API_KEY -- node "$PWD/mcp-server.js"
+npm run test:mcp                                               # end-to-end check
 ```
 
-In the Action’s authentication settings choose **API Key → Bearer** and enter the server’s `NOVA_MEMORY_API_KEY` in the credential field. Keep the key out of the schema, instructions, and chat. Verify that `servers[0].url` is the HTTPS origin you control before testing.
+See [NOVA_PLUGIN_SETUP.md](NOVA_PLUGIN_SETUP.md) for Codex, remote access and ChatGPT plugin notes.
 
 ### Security Note
-The API can grant an AI full keyboard/mouse control and screen capture. Only use with tunnel services you trust, keep logs monitored, and understand the risks. See [CUSTOM_GPT_SETUP.md](CUSTOM_GPT_SETUP.md) for detailed security guidelines.
+The HTTP API can grant keyboard/mouse control and screen capture. Keep it on localhost.
+The MCP server exposes memory and journal only, never computer control.
 
 ## Using with AI Agents
 
